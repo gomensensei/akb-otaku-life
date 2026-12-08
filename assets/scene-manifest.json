@@ -1,0 +1,147 @@
+{
+  "version": "canvas-scenes-1",
+  "renderer": "src/ui/scenes.ts",
+  "native_size": [
+    480,
+    240
+  ],
+  "pixel_filter": "nearest",
+  "alpha": "opaque_scene",
+  "pivot": "top_left",
+  "collision": "not_applicable",
+  "origin": "original_code_authored_for_this_project",
+  "third_party_pixels": false,
+  "references": "assets/SCENE_BRIEF.md",
+  "license_note": "Original project scene code; reference photographs not redistributed. Venue names describe illustrative subjects, not official endorsement.",
+  "runtime_assets": [
+    "home",
+    "school",
+    "field",
+    "factory",
+    "desk",
+    "station",
+    "hotel",
+    "workshop",
+    "dome",
+    "budokan",
+    "theater",
+    "theater_led",
+    "handshake"
+  ],
+  "venue_use": "art_preview_only; not historic attendance or access permission",
+  "derived_png_directory": "assets/scenes",
+  "acceptance": "The 12 listed derived PNGs are documented in output/scene-asset-report.json; H653 budokan is code-only and not rendered or browser inspected.",
+  "pending_preview_assets": [
+    "budokan"
+  ],
+  "derived_assets": [
+    {
+      "id": "dome",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 20902
+    },
+    {
+      "id": "theater",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 7739
+    },
+    {
+      "id": "handshake",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 13502
+    },
+    {
+      "id": "theater_led",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 8568
+    },
+    {
+      "id": "home",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 4642
+    },
+    {
+      "id": "school",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 6415
+    },
+    {
+      "id": "field",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 8367
+    },
+    {
+      "id": "factory",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 5354
+    },
+    {
+      "id": "desk",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 4754
+    },
+    {
+      "id": "station",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 4349
+    },
+    {
+      "id": "hotel",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 4464
+    },
+    {
+      "id": "workshop",
+      "size": [
+        480,
+        240
+      ],
+      "fully_opaque": true,
+      "bytes": 4564
+    }
+  ]
+}

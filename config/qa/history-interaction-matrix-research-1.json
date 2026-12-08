@@ -1,0 +1,213 @@
+{
+  "version": "historical-interactions-research-1",
+  "date": "2026-10-25",
+  "runtime": "growth-0.9.0_unchanged",
+  "source_claims": "data/research/2026-10-25-history-interactions/claims.json",
+  "previous_story_matrix": "config/qa/story-matrix-r12.json",
+  "full_story_claims": false,
+  "counts": {
+    "checks": 18,
+    "runtime_verified": 0,
+    "runtime_not_implemented": 17,
+    "reference_study_only": 1
+  },
+  "rows": [
+    {
+      "id": "H01",
+      "title": "發售日期來源與未來資訊阻隔",
+      "claim_ids": [
+        "C01",
+        "C02"
+      ],
+      "research_status": "verified_source_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "發售前不出現，之後經個人接觸才可知；出生前不獲個人記憶。",
+      "evidence": []
+    },
+    {
+      "id": "H02",
+      "title": "公開名言來源、譯文與公開語境",
+      "claim_ids": [
+        "C04"
+      ],
+      "research_status": "verified_report_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "原文集中引句檔，譯文有標示，不當私人對話或保證好感。",
+      "evidence": []
+    },
+    {
+      "id": "H03",
+      "title": "十萬銷量口徑與跨門檻時點",
+      "claim_ids": [
+        "C05"
+      ],
+      "research_status": "partial_source",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "不混首週／累計／出貨，不在發售當日預知，未核確切門檻日不觸發當年捷報。",
+      "evidence": []
+    },
+    {
+      "id": "H04",
+      "title": "fans用語首次見證及地域",
+      "claim_ids": [
+        "C06"
+      ],
+      "research_status": "partial_source",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "百科收錄不等於當年已普及，時間未知保留待核。",
+      "evidence": []
+    },
+    {
+      "id": "H05",
+      "title": "公告、發售、申請、持券、活動分階段",
+      "claim_ids": [
+        "C02",
+        "C03",
+        "C07"
+      ],
+      "research_status": "verified_announcement_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "4月公告可規劃，5月發售與7月活動不混；購買抽選非持券後再抽握手。",
+      "evidence": []
+    },
+    {
+      "id": "H06",
+      "title": "地域與當前居住地",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "相同生日不同居住地可不同媒體／交通選項，出生地不永久綁定；無證據不宣稱當地店播。",
+      "evidence": []
+    },
+    {
+      "id": "H07",
+      "title": "童年接觸與監護人",
+      "claim_ids": [
+        "C07"
+      ],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "孩子可聽聞／略過；不能繞過家人、金錢或監護資格。",
+      "evidence": []
+    },
+    {
+      "id": "H08",
+      "title": "隱藏興趣與免費參與",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "從aware／interest／active分開，免費接觸可累積，不以花錢多少認證真fans。",
+      "evidence": []
+    },
+    {
+      "id": "H09",
+      "title": "零興趣／其他興趣／略過",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "史實存在不強迫入坑、不扣忽略懲罰，不連續強制popup。",
+      "evidence": []
+    },
+    {
+      "id": "H10",
+      "title": "CD版本、成本與保留預算",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "選前明示成本、版本、庫存假設；不足硬停用且有免費選擇；不重複扣錢。",
+      "evidence": []
+    },
+    {
+      "id": "H11",
+      "title": "工作、收入、排班及休假",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "同職業不同職場可不同可行性；有錢未必有假，有假未必有錢。",
+      "evidence": []
+    },
+    {
+      "id": "H12",
+      "title": "健康、家務及資源恢復",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "錯過本場不改史實、不強迫淡出；容量恢復可接觸新事件，過期活動不復活。",
+      "evidence": []
+    },
+    {
+      "id": "H13",
+      "title": "記憶及延後回響",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "有接觸記憶才回扣；無接觸對照不可假稱曾在場；周年回顧不等於當年知道。",
+      "evidence": []
+    },
+    {
+      "id": "H14",
+      "title": "去重、節奏及時間窗口",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "每月背景與重要選擇分開，近期去重；有期限與無觸發分支，機率明示為設計假設。",
+      "evidence": []
+    },
+    {
+      "id": "H15",
+      "title": "史實不可改、感受可分岔",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "玩家買CD不改真實銷量／總選排名；可感動、無感或之後改變感受。",
+      "evidence": []
+    },
+    {
+      "id": "H16",
+      "title": "舊檔、seed與重播",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "新runtime前凍結0.9依賴；0.3至0.9舊檔保持，新版整檔replay／匯出匯入相等。",
+      "evidence": []
+    },
+    {
+      "id": "H17",
+      "title": "字型、色義及手機抉擇框",
+      "claim_ids": [],
+      "research_status": "design_only",
+      "runtime_status": "not_implemented",
+      "runtime_verified": false,
+      "acceptance_contract": "Tool48字型配色與紅綠語義；長引句／來源可摺疊，320px選項及鍵盤可達。",
+      "evidence": []
+    },
+    {
+      "id": "H18",
+      "title": "公開原作研究的證據界線",
+      "claim_ids": [],
+      "research_status": "bounded_study_complete",
+      "runtime_status": "not_applicable_reference_study",
+      "runtime_verified": false,
+      "acceptance_contract": "公開client下載SHA、5次選擇、局部REA圖；未驗後端／全生涯／多年回聲。",
+      "evidence": [
+        "data/research/2026-10-25-footlife/study-summary.json"
+      ]
+    }
+  ]
+}

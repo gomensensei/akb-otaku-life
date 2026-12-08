@@ -1,0 +1,26 @@
+.life-chapters { margin: 2rem 0; text-align: left; }
+.life-chapters h2 { margin-bottom: .25rem; font-size: 1.25rem; }
+.life-chapters > p { margin: 0 0 .9rem; color: var(--muted); }
+.chapter-grid { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.chapter-card { display: grid; gap: .35rem; text-align: left; align-content: start; padding: .9rem 1rem; }
+.chapter-card small { color: var(--accent); }
+.chapter-card span { color: var(--muted); font-weight: 400; font-size: .94rem; }
+
+
+main.setup { margin-top: clamp(.75rem, 2.5vh, 1.6rem); }
+main.setup h1 { line-height: 1.18; margin: .7rem 0; }
+main.setup .intro { margin: .65rem auto 1rem; }
+main.setup .random-note { margin: .85rem auto .25rem; }
+.birth-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .65rem; }
+.birth-actions .birth-button { width: auto; }
+.chapter-jump { display: inline-flex; align-items: center; justify-content: center; min-height: 48px;
+  padding: .65rem 1rem; border: 1px solid var(--accent); border-radius: 8px; background: white;
+  font-weight: 650; text-decoration: none; }
+.chapter-jump:hover { background: #fff0f6; }
+#chapters-heading { scroll-margin-top: 6rem; }
+#chapters-heading:focus-visible { outline: 3px solid var(--accent); outline-offset: .25rem; }
+@media (max-width: 440px) {
+  .birth-actions { display: grid; }
+  .birth-actions .birth-button, .birth-actions .chapter-jump { width: 100%; }
+  #chapters-heading { scroll-margin-top: 1rem; }
+}

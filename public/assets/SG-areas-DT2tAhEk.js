@@ -1,0 +1,1 @@
+var e={},t={},n={admin1:e,admin2:t};export{e as admin1,t as admin2,n as default};

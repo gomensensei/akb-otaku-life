@@ -1,0 +1,144 @@
+{
+  "version": "oshi-language-contract-r15-1",
+  "date": "2026-10-25",
+  "counts": {
+    "checks": 13,
+    "gap": 6,
+    "partial_mechanism": 6,
+    "policy_recorded": 1,
+    "complete": 0
+  },
+  "rows": [
+    {
+      "id": "O01",
+      "title": "熟悉感／接觸時間觸發隨機候選",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "src/sim/akb-life.ts",
+        "src/world/akb-members-v12.ts",
+        "data/research/2026-10-25-member-events/member-events.json"
+      ],
+      "note": "熟悉度門檻後可從特定事件公開的memberIds抽2至3位；runtime有36筆17–22期切片。名單不完整，事件未選即標記已見，未有持續待選狀態；本輪未做browser驗收。"
+    },
+    {
+      "id": "O02",
+      "title": "暫緩選推、之後再認識團體",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [
+        "src/sim/akb-life.ts"
+      ],
+      "note": "目前可略過／先了解事件，但沒有保存延後的候選抽選或之後再開完整名單的狀態。"
+    },
+    {
+      "id": "O03",
+      "title": "完整當時名單的手動自選",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [],
+      "note": "尚未實作從當時完整有效名單手動選推"
+    },
+    {
+      "id": "O04",
+      "title": "加入／披露／離隊日有效性與日期來源",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "src/world/akb-members.ts",
+        "src/sim/akb-life.ts",
+        "data/research/2026-10-25-member-events/sources.json"
+      ],
+      "note": "18／19期分開公告、生效日；部分17–22期姓名事件有時間資訊。1–16期加入／有效期、多段在籍與逐年候選仍不完整。"
+    },
+    {
+      "id": "O05",
+      "title": "兼任／移籍／退出再加入的多段區間",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [],
+      "note": "402 staged member rows are not a complete verified playable roster"
+    },
+    {
+      "id": "O06",
+      "title": "已離隊推し的舊記憶與換推",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "src/sim/akb-life.ts",
+        "src/ui/akb-life.ts"
+      ],
+      "note": "已選成員興趣會保存在存檔與回顧；尚未實作完整換推或離隊狀態下的現役候選管理"
+    },
+    {
+      "id": "O07",
+      "title": "候選過期、存檔重播與重新篩選",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [],
+      "note": "402 staged member rows are not a complete verified playable roster"
+    },
+    {
+      "id": "O08",
+      "title": "19期五人及花田活動休止／契約解除分開",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "src/world/akb-members.ts",
+        "src/world/akb-moments.ts",
+        "data/research/2026-10-25-member-events/sources.json",
+        "data/research/2026-10-25-member-events/member-events.json"
+      ],
+      "note": "保留19期原始五人；白鳥沙怜5月31日卒業公演、花田藍衣5月1日活動休止與6月23日契約解除分開。只覆蓋本切片，未做存檔／browser測試，非完整歷代名冊"
+    },
+    {
+      "id": "L01",
+      "title": "日文地名原文與名稱ID分開",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "output/r13/browser-native-label.log",
+        "output/r13-native-tests.json"
+      ],
+      "note": ""
+    },
+    {
+      "id": "L02",
+      "title": "歌名／人名原文優先、不強制羅馬字",
+      "status": "policy_recorded",
+      "fully_verified": false,
+      "evidence": [
+        "LANGUAGE_POLICY.md"
+      ],
+      "note": ""
+    },
+    {
+      "id": "L03",
+      "title": "日文／繁中書面語／英文介面",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [],
+      "note": ""
+    },
+    {
+      "id": "L04",
+      "title": "語言切換不重抽RNG或更改世界",
+      "status": "gap",
+      "fully_verified": false,
+      "evidence": [],
+      "note": ""
+    },
+    {
+      "id": "O09",
+      "title": "1–22期逐期／逐成員／逐有效年度研究覆蓋",
+      "status": "partial_mechanism",
+      "fully_verified": false,
+      "evidence": [
+        "data/research/2026-10-25-member-chronology/member-year-coverage.json",
+        "data/research/2026-10-25-akb-milestones/roster-review.json",
+        "docs/research/akb-member-generation-coverage.md"
+      ],
+      "note": "22期欄位矩陣已建立；探索姓名226列、runtime 36筆涵蓋17–22期、另1名1期來源發現候選及12筆離隊事件日期候選。沒有完整有效年度或2–3話題完成數，母數unknown。"
+    }
+  ]
+}

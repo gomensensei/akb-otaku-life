@@ -1,0 +1,1096 @@
+{
+  "version": "story-matrix-6-r12",
+  "runtime_story_assignment": false,
+  "engine": "mixed-version-evidence-index",
+  "full_story_claims": false,
+  "phase_definitions": {
+    "trigger": "原故事相關現況／接觸出現",
+    "no_trigger": "相同或相近條件仍可不進入／被資源或選擇阻止",
+    "exit": "能停止或減少已存在的參與",
+    "recovery": "條件或選擇改變後可重新參與／恢復容量"
+  },
+  "status_definitions": {
+    "partial_mechanism": "只有列明的局部機制有可執行證據，原故事仍有missing",
+    "gap": "缺少原故事所需條件或後果，不把一般狀態當已驗收"
+  },
+  "rows": [
+    {
+      "id": "F01",
+      "title": "家庭耳濡目染",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F01",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "家人尚未逐個NPC化，照顧者更替及多人不同興趣未實作",
+        "共同媒體只有泛用虛構介紹，具體年代／地區節目可及性未研究",
+        "家人淡出／再接觸機率及最短階段未校準，非粉絲統計"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "家人已有／後來形成興趣可留下童年印象；家人之後可自行淡出及再接觸，孩子不自動切換。",
+          "evidence": [
+            "R09/parent-return-child-active#parent-paused",
+            "R09/parent-return-child-active#parent-returned",
+            "R09/parent-infant-pause#parent-pauses-before-school"
+          ],
+          "missing": [
+            "家人尚未逐個NPC化，照顧者更替及多人不同興趣未實作",
+            "共同媒體只有泛用虛構介紹，具體年代／地區節目可及性未研究",
+            "家人淡出／再接觸機率及最短階段未校準，非粉絲統計"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "家人未必形成興趣；回來後孩子仍可拒絕或探索其他興趣，不自動成為粉絲。",
+          "evidence": [
+            "R09/parent-no-contact#no-parent-contact",
+            "R09/parent-return-child-declines#child-keeps-paused",
+            "R09/parent-return-child-other#child-chooses-other-interest"
+          ],
+          "missing": [
+            "家人尚未逐個NPC化，照顧者更替及多人不同興趣未實作",
+            "共同媒體只有泛用虛構介紹，具體年代／地區節目可及性未研究",
+            "家人淡出／再接觸機率及最短階段未校準，非粉絲統計"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "家人淡出不令孩子退出；孩子可以另外淡出，童年印象保留。",
+          "evidence": [
+            "R09/parent-return-child-active#parent-paused",
+            "R09/parent-return-child-declines#child-exits"
+          ],
+          "missing": [
+            "家人尚未逐個NPC化，照顧者更替及多人不同興趣未實作",
+            "共同媒體只有泛用虛構介紹，具體年代／地區節目可及性未研究",
+            "家人淡出／再接觸機率及最短階段未校準，非粉絲統計"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "家人再接觸不替孩子回坑；孩子可先陪聽保持暫停，再另選在宅或繼續拒絕。",
+          "evidence": [
+            "R09/parent-return-child-returns#parent-returned",
+            "R09/parent-return-child-returns#child-shares-still-paused",
+            "R09/parent-return-child-returns#child-chooses-return"
+          ],
+          "missing": [
+            "家人尚未逐個NPC化，照顧者更替及多人不同興趣未實作",
+            "共同媒體只有泛用虛構介紹，具體年代／地區節目可及性未研究",
+            "家人淡出／再接觸機率及最短階段未校準，非粉絲統計"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.6.0"
+    },
+    {
+      "id": "F02",
+      "title": "大學與有限資源",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F02",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "獎學金／各地學制及學費薪資校準",
+        "字幕組協作",
+        "正式票務／海外遠征資格",
+        "完整學業／心理故事與所有工作資源交叉"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "在學可選兼職計劃；先不預支，實際參與月份才以時間及體力換取收入。",
+          "evidence": [
+            "R10/student-work#work-planned",
+            "R10/student-work#first-paid"
+          ],
+          "missing": [
+            "獎學金／各地學制及學費薪資校準",
+            "字幕組協作",
+            "正式票務／海外遠征資格",
+            "完整學業／心理故事與所有工作資源交叉"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "同一升學起點可不兼職；沒有收入亦不被分配工作或粉絲身份。",
+          "evidence": [
+            "R10/student-no-work#work-declined",
+            "R10/student-no-work#same-month-without-work"
+          ],
+          "missing": [
+            "獎學金／各地學制及學費薪資校準",
+            "字幕組協作",
+            "正式票務／海外遠征資格",
+            "完整學業／心理故事與所有工作資源交叉"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "可停止兼職，保留當月已賺收入與已用工時；體力不足停做時亦可取消計劃。",
+          "evidence": [
+            "R10/student-stop-return#work-stopped",
+            "R10/student-stop-return#month-without-work",
+            "R10/student-fatigue-stop#fatigue-work-stopped"
+          ],
+          "missing": [
+            "獎學金／各地學制及學費薪資校準",
+            "字幕組協作",
+            "正式票務／海外遠征資格",
+            "完整學業／心理故事與所有工作資源交叉"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "可以重新安排後在合條件月份復工；體力暫停可恢復，完成升學後不額外發薪或保證就業。",
+          "evidence": [
+            "R10/student-stop-return#work-restarted",
+            "R10/student-fatigue#work-resumed",
+            "R10/student-work#study-completed"
+          ],
+          "missing": [
+            "獎學金／各地學制及學費薪資校準",
+            "字幕組協作",
+            "正式票務／海外遠征資格",
+            "完整學業／心理故事與所有工作資源交叉"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.7.0"
+    },
+    {
+      "id": "F03",
+      "title": "工作與精神寄託",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F03",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "心理健康／新入職適應模型",
+        "多種真實媒體渠道"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "在職且體力偏低者可選在宅興趣，泛用wellbeing變動不等於醫療治療。",
+          "evidence": [
+            "R06/work-support-and-return#work-contact",
+            "R06/work-support-and-return#home-support"
+          ],
+          "missing": [
+            "心理健康／新入職適應模型",
+            "多種真實媒體渠道"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "同一接觸可以不感興趣，壓力不會自動指定飯籍。",
+          "evidence": [
+            "R06/work-no-interest#no-interest"
+          ],
+          "missing": [
+            "心理健康／新入職適應模型",
+            "多種真實媒體渠道"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "體力有限時可暫停參與。",
+          "evidence": [
+            "R06/work-support-and-return#work-exit"
+          ],
+          "missing": [
+            "心理健康／新入職適應模型",
+            "多種真實媒體渠道"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "工作／生活支援改善後可重新參與，健康需要仍保留。",
+          "evidence": [
+            "R06/work-support-and-return#work-rebalanced"
+          ],
+          "missing": [
+            "心理健康／新入職適應模型",
+            "多種真實媒體渠道"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F04",
+      "title": "友情與社交重建",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F04",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "孤獨／社交圈層次",
+        "多朋友與長期重逢網絡"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "虛構AKB介紹中的交流選擇建立一位持續飯友。",
+          "evidence": [
+            "R06/friendship-persistence#friend-created"
+          ],
+          "missing": [
+            "孤獨／社交圈層次",
+            "多朋友與長期重逢網絡"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "同一接觸可不交流，不自動建立持續朋友。",
+          "evidence": [
+            "R06/friendship-no-entry#no-friend"
+          ],
+          "missing": [
+            "孤獨／社交圈層次",
+            "多朋友與長期重逢網絡"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "淡出追星保留同一位朋友。",
+          "evidence": [
+            "R06/friendship-persistence#fan-exit"
+          ],
+          "missing": [
+            "孤獨／社交圈層次",
+            "多朋友與長期重逢網絡"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "淡出後仍能聊天並再參與；不是重置友情。",
+          "evidence": [
+            "R06/friendship-persistence#friend-after-exit",
+            "R06/friendship-persistence#fan-return"
+          ],
+          "missing": [
+            "孤獨／社交圈層次",
+            "多朋友與長期重逢網絡"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F05",
+      "title": "十年後回坑與責任",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F05",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "特定節目再曝光",
+        "生誕委員／組織分工",
+        "大量正式遠征"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "少年參與→暫停至少120月→成年有工作後再遇見選擇；不冒充委員長。",
+          "evidence": [
+            "R06/return-after-decade#teen-fan",
+            "R06/return-after-decade#decade-opportunity"
+          ],
+          "missing": [
+            "特定節目再曝光",
+            "生誕委員／組織分工",
+            "大量正式遠征"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "同一起點十年後仍可拒絕回坑。",
+          "evidence": [
+            "R06/return-declined#decline-return"
+          ],
+          "missing": [
+            "特定節目再曝光",
+            "生誕委員／組織分工",
+            "大量正式遠征"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "少年時可以暫停，不鎖定終身參與。",
+          "evidence": [
+            "R06/return-after-decade#teen-exit"
+          ],
+          "missing": [
+            "特定節目再曝光",
+            "生誕委員／組織分工",
+            "大量正式遠征"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "相隔至少十年可由玩家選擇回到在宅關注。",
+          "evidence": [
+            "R06/return-after-decade#return"
+          ],
+          "missing": [
+            "特定節目再曝光",
+            "生誕委員／組織分工",
+            "大量正式遠征"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F06",
+      "title": "家庭健康與告別",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F06",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "婚姻狀態",
+        "具名病程／生命終點",
+        "告別與長期家庭關係"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "婚姻狀態",
+            "具名病程／生命終點",
+            "告別與長期家庭關係"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "婚姻狀態",
+            "具名病程／生命終點",
+            "告別與長期家庭關係"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "婚姻狀態",
+            "具名病程／生命終點",
+            "告別與長期家庭關係"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "婚姻狀態",
+            "具名病程／生命終點",
+            "告別與長期家庭關係"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F07",
+      "title": "有限時間與無障礙參與",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F07",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "具體行動支援／活動無障礙資格",
+        "官方握手會入場",
+        "個人願望與病程"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "具體行動支援／活動無障礙資格",
+            "官方握手會入場",
+            "個人願望與病程"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "具體行動支援／活動無障礙資格",
+            "官方握手會入場",
+            "個人願望與病程"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "具體行動支援／活動無障礙資格",
+            "官方握手會入場",
+            "個人願望與病程"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "具體行動支援／活動無障礙資格",
+            "官方握手會入場",
+            "個人願望與病程"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F08",
+      "title": "平等溝通",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F08",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "聽力／溝通需要",
+        "書寫／字幕支援選項",
+        "活動工作人員支援"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "聽力／溝通需要",
+            "書寫／字幕支援選項",
+            "活動工作人員支援"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "聽力／溝通需要",
+            "書寫／字幕支援選項",
+            "活動工作人員支援"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "聽力／溝通需要",
+            "書寫／字幕支援選項",
+            "活動工作人員支援"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "聽力／溝通需要",
+            "書寫／字幕支援選項",
+            "活動工作人員支援"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F09",
+      "title": "親密關係與社群界線",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F09",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "相互意願／拒絕",
+        "戀愛婚姻育兒",
+        "社群行為界線後果"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "相互意願／拒絕",
+            "戀愛婚姻育兒",
+            "社群行為界線後果"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "相互意願／拒絕",
+            "戀愛婚姻育兒",
+            "社群行為界線後果"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "相互意願／拒絕",
+            "戀愛婚姻育兒",
+            "社群行為界線後果"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "相互意願／拒絕",
+            "戀愛婚姻育兒",
+            "社群行為界線後果"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F10",
+      "title": "債務與調整",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F10",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "追星消費借貸／沉沒成本",
+        "求助機制"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "追星消費借貸／沉沒成本",
+            "求助機制"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "生活費預留不足時付費飯友行程不可行，仍可免費在宅；不是已模擬消費借貸。",
+          "evidence": [
+            "R06/college-at-home#limited-student",
+            "R06/college-at-home#at-home"
+          ],
+          "missing": [
+            "追星消費借貸／沉沒成本",
+            "求助機制"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "有基本生活欠款者可暫停追星，不清除欠款。",
+          "evidence": [
+            "R06/college-recovery#paused"
+          ],
+          "missing": [
+            "追星消費借貸／沉沒成本",
+            "求助機制"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "基本生活欠款可由工作盈餘償還再參與；未實作因追星借款的原故事。",
+          "evidence": [
+            "R06/college-recovery#budget-recovered",
+            "R06/college-recovery#low-cost-return"
+          ],
+          "missing": [
+            "追星消費借貸／沉沒成本",
+            "求助機制"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F11",
+      "title": "不同消費策略",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F11",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "Goods／握手券預算項目",
+        "正式活動資格與消費偏好"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "Goods／握手券預算項目",
+            "正式活動資格與消費偏好"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "Goods／握手券預算項目",
+            "正式活動資格與消費偏好"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "Goods／握手券預算項目",
+            "正式活動資格與消費偏好"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "Goods／握手券預算項目",
+            "正式活動資格與消費偏好"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F12",
+      "title": "生活需要優先",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F12",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "伙食／營養模型",
+        "健康犧牲與復原機制"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "伙食／營養模型",
+            "健康犧牲與復原機制"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "不能用下一月基本生活預留去支付非必要行程；可選免費在宅。沒有模擬節食買券。",
+          "evidence": [
+            "R06/college-at-home#limited-student",
+            "R06/college-at-home#at-home"
+          ],
+          "missing": [
+            "伙食／營養模型",
+            "健康犧牲與復原機制"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "伙食／營養模型",
+            "健康犧牲與復原機制"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "伙食／營養模型",
+            "健康犧牲與復原機制"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F13",
+      "title": "農務地域與第一次現場",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F13",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "正式握手入場／落選",
+        "真實交通與收入參數",
+        "跨年第一次現場細節"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "partial_mechanism",
+          "contract": "正常農村出生後才選季節性農務，存在付費虛構飯友出行選項。",
+          "evidence": [
+            "R06/rural-season-and-boundaries#farm-job",
+            "R06/rural-season-and-boundaries#paid-friend-trip"
+          ],
+          "missing": [
+            "正式握手入場／落選",
+            "真實交通與收入參數",
+            "跨年第一次現場細節"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "同一個農村起點可以先做服務業，並非出生綁農務。",
+          "evidence": [
+            "R06/rural-season-and-boundaries#other-job"
+          ],
+          "missing": [
+            "正式握手入場／落選",
+            "真實交通與收入參數",
+            "跨年第一次現場細節"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "不必付費出行，可留在家關注；虛構飯友不是官方現場。",
+          "evidence": [
+            "R06/rural-at-home#home-instead"
+          ],
+          "missing": [
+            "正式握手入場／落選",
+            "真實交通與收入參數",
+            "跨年第一次現場細節"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "同一份農務在農忙結束恢復時間；不固定等待三年或注定無法出行。",
+          "evidence": [
+            "R06/rural-season-and-boundaries#busy-season",
+            "R06/rural-season-and-boundaries#season-recovered"
+          ],
+          "missing": [
+            "正式握手入場／落選",
+            "真實交通與收入參數",
+            "跨年第一次現場細節"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0",
+      "expansion_context": {
+        "owner_direction": "農務、律師、醫護及其餘提及職業均為例子，職業與工作條件持續交叉擴展",
+        "research": "data/research/2026-10-25-r10-school-work/occupational-archetypes.json",
+        "implementation": "R11新職場條件與出行資格另有五項0.8補充；原F13農務／第一次正式現場四格仍舊版，不冒充已完成"
+      }
+    },
+    {
+      "id": "F14",
+      "title": "照顧與再平衡",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F14",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "配偶／子女／共同育兒",
+        "婚姻協商"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "配偶／子女／共同育兒",
+            "婚姻協商"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "一般家庭照應增加不會自動清除追星參與；不是已實作育兒。",
+          "evidence": [
+            "R06/care-and-return#care-with-fandom",
+            "R06/care-and-continue#keep-participating"
+          ],
+          "missing": [
+            "配偶／子女／共同育兒",
+            "婚姻協商"
+          ]
+        },
+        "exit": {
+          "status": "partial_mechanism",
+          "contract": "有家庭照應責任仍可自主暫停粉絲活動。",
+          "evidence": [
+            "R06/care-and-return#care-exit"
+          ],
+          "missing": [
+            "配偶／子女／共同育兒",
+            "婚姻協商"
+          ]
+        },
+        "recovery": {
+          "status": "partial_mechanism",
+          "contract": "照應責任保留時仍可重新選在宅參與。",
+          "evidence": [
+            "R06/care-and-return#care-return"
+          ],
+          "missing": [
+            "配偶／子女／共同育兒",
+            "婚姻協商"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F15",
+      "title": "跨國關係與居住條件",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F15",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "戀愛雙方意願",
+        "跨國移居／簽證",
+        "誠實終止或重談關係"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "戀愛雙方意願",
+            "跨國移居／簽證",
+            "誠實終止或重談關係"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "戀愛雙方意願",
+            "跨國移居／簽證",
+            "誠實終止或重談關係"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "戀愛雙方意願",
+            "跨國移居／簽證",
+            "誠實終止或重談關係"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "戀愛雙方意願",
+            "跨國移居／簽證",
+            "誠實終止或重談關係"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F16",
+      "title": "主觀期待與事實分離",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F16",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "玩家誤讀／界線修正狀態",
+        "主觀期待的退出與重建"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "玩家誤讀／界線修正狀態",
+            "主觀期待的退出與重建"
+          ]
+        },
+        "no_trigger": {
+          "status": "partial_mechanism",
+          "contract": "付旅費只記虛構飯友活動，選項明示沒有真實成員／私人愛意；未模擬原故事中的誤讀。",
+          "evidence": [
+            "R06/rural-season-and-boundaries#paid-friend-trip"
+          ],
+          "missing": [
+            "玩家誤讀／界線修正狀態",
+            "主觀期待的退出與重建"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "玩家誤讀／界線修正狀態",
+            "主觀期待的退出與重建"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "玩家誤讀／界線修正狀態",
+            "主觀期待的退出與重建"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    },
+    {
+      "id": "F17",
+      "title": "創作與商業",
+      "full_story_verified": false,
+      "source": "PROJECT_GOAL.md:F17",
+      "origin": "user_story_seed_not_population_fact",
+      "missing_story_requirements": [
+        "經營頻道／流量／更新節奏",
+        "收費／利益衝突",
+        "版權與評論品質"
+      ],
+      "checks": {
+        "trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "經營頻道／流量／更新節奏",
+            "收費／利益衝突",
+            "版權與評論品質"
+          ]
+        },
+        "no_trigger": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "經營頻道／流量／更新節奏",
+            "收費／利益衝突",
+            "版權與評論品質"
+          ]
+        },
+        "exit": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "經營頻道／流量／更新節奏",
+            "收費／利益衝突",
+            "版權與評論品質"
+          ]
+        },
+        "recovery": {
+          "status": "gap",
+          "contract": "原故事所需機制未完整實作，不能用一般狀態冒充此分支。",
+          "evidence": [],
+          "missing": [
+            "經營頻道／流量／更新節奏",
+            "收費／利益衝突",
+            "版權與評論品質"
+          ]
+        }
+      },
+      "tested_engine": "growth-0.4.0"
+    }
+  ],
+  "current_engine": "growth-0.9.0",
+  "historical_evidence_engines": [
+    "growth-0.8.0",
+    "growth-0.7.0",
+    "growth-0.6.0",
+    "growth-0.4.0"
+  ],
+  "workplace_supplement": {
+    "scope": "Five current mechanism checks, not promotions of the 68 F-story cells",
+    "engine": "growth-0.8.0",
+    "checks": {
+      "trigger": [
+        "R11/roster-accept#job-started",
+        "R11/roster-accept#request-accepted"
+      ],
+      "no_trigger": [
+        "R11/roster-maintain#request-not-made",
+        "R11/roster-fixed#fixed-without-request"
+      ],
+      "exit": [
+        "R11/roster-revert#return-planned",
+        "R11/roster-revert#original-effective"
+      ],
+      "recovery": [
+        "R11/roster-limited-recovery#request-declined",
+        "R11/roster-limited-recovery#same-job-now-open",
+        "R11/roster-limited-recovery#later-effective"
+      ],
+      "fan_choice_causality": [
+        "R11/roster-fan-home#fan-trip-blocked",
+        "R11/roster-fan-home#home-instead",
+        "R11/roster-fan-trip#fan-trip-review",
+        "R11/roster-fan-trip#fan-trip-selected"
+      ]
+    }
+  },
+  "workload_supplement": {
+    "scope": "Six current mechanism checks, separate from the original 68 story cells and old v08 workplace checks",
+    "engine": "growth-0.9.0",
+    "checks": {
+      "trigger": [
+        "R12/peak-keep#peak-review",
+        "R12/sector-cook#sector-peak",
+        "R12/sector-warehouse#sector-peak",
+        "R12/sector-office#sector-peak",
+        "R12/sector-itsupport#sector-peak",
+        "R12/sector-designer#sector-peak"
+      ],
+      "no_trigger": [
+        "R12/peak-not-triggered#no-peak-before-tenure"
+      ],
+      "sharing_or_refusal": [
+        "R12/peak-share#shared-planned",
+        "R12/peak-share#shared-effective",
+        "R12/peak-declined#request-declined"
+      ],
+      "reduced_work_and_income": [
+        "R12/peak-reduced#reduced-month",
+        "R12/peak-reduced#reduced-after-peak"
+      ],
+      "learning_recovery_or_stop": [
+        "R12/peak-course-recovery#before-peak-active-course",
+        "R12/peak-course-recovery#course-time-paused",
+        "R12/peak-course-recovery#course-resumed",
+        "R12/peak-course-recovery#course-completed",
+        "R12/peak-course-stop#course-stopped",
+        "R12/peak-course-stop#ended-course-stays-stopped"
+      ],
+      "fan_deferral": [
+        "R12/peak-fan-defer#fan-time-blocked",
+        "R12/peak-fan-defer#fan-deferred",
+        "R12/peak-fan-defer#fan-capacity-returned",
+        "R12/peak-fan-defer#fan-home-again"
+      ]
+    }
+  },
+  "historical_interactions_research_matrix": {
+    "file": "config/qa/history-interaction-matrix.json",
+    "checks": 18,
+    "runtime_verified": 0,
+    "note": "Separate research/design acceptance contracts; do not add to original 68 story cells."
+  }
+}

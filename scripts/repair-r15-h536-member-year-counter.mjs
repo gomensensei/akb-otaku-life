@@ -1,0 +1,25 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root=process.cwd();
+const read=(p)=>JSON.parse(readFileSync(resolve(root,p),'utf8'));
+const write=(p,x)=>writeFileSync(resolve(root,p),`${JSON.stringify(x,null,2)}\n`,'utf8');
+const coveragePath='data/research/2026-10-25-member-chronology/member-year-coverage.json';
+const summaryPath='output/r15-summary.json';
+const coverage=read(coveragePath),summary=read(summaryPath);
+if(summary.latest_research_batch!=='H536'||coverage.member_years.length!==1304)throw new Error('Repair requires the applied H536 corpus.');
+const row=coverage.member_years.find(x=>x.id==='akb-person:34c54e5ca901@2007');
+if(!row||row.counted_topic_count!==4||row.required_topic_count!==5)throw new Error('Unexpected 中西里菜@2007 topic baseline.');
+row.assigned_target_status='below_assigned_target_no_forced_search';
+row.coverage_status='below_minimum_topic_target';
+coverage.counts.member_years=coverage.member_years.length;
+coverage.counts.member_years_meeting_assigned_topic_target=coverage.member_years.filter(x=>x.assigned_target_status==='meets_assigned_topic_target').length;
+coverage.counts.member_years_below_assigned_topic_target=coverage.member_years.filter(x=>x.assigned_target_status==='below_assigned_target_no_forced_search').length;
+coverage.counts.member_years_with_at_least_two_topics_legacy_baseline=coverage.member_years.filter(x=>x.counted_topic_count>=2).length;
+if(coverage.counts.member_years_meeting_assigned_topic_target+coverage.counts.member_years_below_assigned_topic_target!==coverage.member_years.length)throw new Error('Member-year statuses do not reconcile.');
+coverage.updated_at='2026-11-19';
+summary.implementation.member_years_meeting_assigned_topic_target=coverage.counts.member_years_meeting_assigned_topic_target;
+summary.implementation.member_years_below_assigned_topic_target=coverage.counts.member_years_below_assigned_topic_target;
+summary.implementation.member_years_with_at_least_two_topics_legacy_baseline=coverage.counts.member_years_with_at_least_two_topics_legacy_baseline;
+write(coveragePath,coverage);write(summaryPath,summary);
+console.log(JSON.stringify({repair:'H536 member-year counters',member_years:coverage.member_years.length,meeting:coverage.counts.member_years_meeting_assigned_topic_target,below:coverage.counts.member_years_below_assigned_topic_target,denominator:coverage.counts.verified_member_year_denominator},null,2));

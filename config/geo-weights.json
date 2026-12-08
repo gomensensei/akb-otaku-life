@@ -1,0 +1,10 @@
+{
+  "revision": "fan-geo-3-geonames-20261023-r1", "mode": "FAN_LIFE", "effective_from": "2026-10-23", "effective_to": null,
+  "evidence_level": "game_assumption", "methodology": "敘事抽樣，不是人口或粉絲統計。日本47都道府縣暫等權，便於探索。組內分配亦為設計假設。",
+  "presets": {
+    "conservative": {"JP":890000,"CN":25000,"TW":20000,"HK":15000,"KR":20000,"ID":8000,"TH":6000,"MY":3000,"SEA_OTHER":3000,"US":2000,"FR":1500,"PL":1000,"BR":1000,"WORLD_OTHER":4500},
+    "exploratory": {"JP":800000,"CN":25000,"TW":20000,"HK":15000,"KR":20000,"ID":40000,"TH":30000,"MY":15000,"SEA_OTHER":15000,"US":4000,"FR":3000,"PL":2000,"BR":2000,"WORLD_OTHER":9000}
+  },
+  "children": {"SEA_OTHER":{"VN":1,"PH":1,"SG":1},"WORLD_OTHER":{"GB":1,"DE":1,"CA":1,"AU":1,"IN":1,"MX":1}},
+  "japan_prefecture_method": "uniform_exploration_not_population", "japan_prefecture_weights": "47 × 1"
+}

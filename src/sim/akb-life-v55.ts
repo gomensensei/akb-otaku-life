@@ -1,0 +1,1075 @@
+import {draw} from './random';
+import {travelTier} from './geography';
+import {AKB_MOMENTS,akbMoment,type AkbMoment} from '../world/akb-moments-v45';
+import {akbMember,eventRosterConfigFor,eventRosterFor,eventScopeFor,type EventRosterConfig} from '../world/akb-members-v28';
+import {AKB_CONCERT_SCHEDULE_OVERRIDES} from '../world/akb-concert-schedules-v03';
+import type {State,Choice,Pending,LogEntry} from './engine';
+
+// Original game assumptions. No official ticket odds, wages, prices or actual performance calendar.
+export const AKB_RULES={singleChance:0.04,domeChance:0.12,anniversaryChance:0.08,maxDates:20,maxSelectableSessions:8,applicationHoursPerFour:1,theaterTicket:3,domeTicket:12,streamSingleTicket:4,streamPassTicket:10,newsWindowDays:95,echoMonths:12,planningCooldown:3,memberSuggestionThreshold:12,memberSuggestionWideThreshold:30,quickNoteInterest:2} as const;
+export type Pool={id:string;title:string;kind:'theater'|'concert';eventMonth:string;dates:number;chance:number;ticket:number;travel:number;hours:number;leave:number;sources:string[];moment?:string;opens?:string;closes?:string;schedule?:string[];sessionLabels?:Record<string,string>;ticketPriceJpy?:number;planningNote?:string};
+export type FanMemory={id:string;observed:string;response:string;echoed:boolean};
+export type DrawRecord={pool:Pool;appliedAt:string;count:number;wins:number;resolved:boolean;status:'lost'|'offered'|'reserved'|'declined';wonDates?:string[]};
+export type Booking={pool:Pool;paid:number;bookedAt:string;eventDate?:string};
+export type MemberFocus={memberId:string;firstNotedAt:string;moments:string[]};
+export type DeferredMemberRoster={momentId:string;deferredAt:string;interestAtDeferral:number;memoryCountAtDeferral:number};
+export type AkbLife={seen:string[];memories:FanMemory[];cds:string[];draws:DrawRecord[];scheduled:{pool:Pool;count:number;submitAt:string;preparedAt:string;dates?:string[]}|null;booking:Booking|null;visits:{id:string;date:string;kind:string}[];missed:string[];lastPlan:string|null;lastProject:string|null;projects:string[];memberFocus?:MemberFocus[];deferredMemberRosters?:DeferredMemberRoster[]};
+export type AkbAction={type:'react';id:string;response:'note'|'listen'|'buy'|'ignore'|'plan'|'dance'|'local-attend'|'local-check'|'local-plan'|'broadcast-check'|'broadcast-watch'|'fan-video-watch'|'fan-video-share'|'regional-tv-check'|'regional-tv-watch'|'regional-tv-followup-read'|'team-b-report-read'|'team-b-beijing-headline-read'|'team-b-beijing-headline-save'|'team-b-beijing-detail-read'|'theater-1000-report-read'|'theater-1000-save'|'ske-project-read'|'ske-project-save'|'nemousu-preview-read'|'nemousu-access-check'|'nemousu-dvd-read'|'nemousu-dvd-save'|'election-read'|'election-save'|'river-report-read'|'river-report-save'|'river-tour-read'|'river-tour-save'|'paris-expo-report-read'|'paris-expo-report-save'|'kagekidan-schedule-read'|'kagekidan-schedule-save-a'|'kagekidan-schedule-save-b'|'kagekidan-schedule-compare'|'kagekidan-pia-read'|'kagekidan-pia-save'|'kagekidan-diary-read'|'kagekidan-diary-save'|'budokan-first-read'|'budokan-first-save'|'budokan-wowow-read'|'budokan-wowow-calendar'|'budokan-wowow-save'|'team-shuffle-read'|'team-shuffle-save'|'team-k-reset-read'|'team-k-reset-save'|'team-b-stage-read'|'team-b-stage-save'|'team-a-stage-read'|'team-a-stage-save'|'team-a-osaka-read'|'team-a-osaka-save'|'june2006-week-read'|'june2006-week-save'|'uemura-full-read'|'uemura-date-only'|'uemura-career-read'|'team-k-first-day-read'|'team-k-first-day-save'|'team-k-seating-read'|'team-k-seating-save'|'chocolove-follow'|'chocolove-defer'|'chocolove-report-read'|'chocolove-stream-check'|'chocolove-stream-attempt'|'women-only-check'|'women-only-apply'|'women-only-defer'|'women-only-result-plan'|'women-only-contingency-check'|'women-only-attend'|'women-only-cafe'|'women-only-standby'|'women-only-decline'|'women-only-recap-read'|'women-only-sl-check'|'women-only-sl-attempt'|'women-only-media-read'|'seifuku-report-read'|'seifuku-release-check'|`team8-route-check:${string}`|`team8-route-plan:${string}`|'tour-check'|`tour-plan:${string}`|'stream-pass'|'stream-defer'|`stream-single:${string}`}|{type:'member_focus';memberId:string;momentId:string}|{type:'member_roster';momentId:string;response:'open'|'defer'|'skip'}|{type:'apply';count:number;dates?:string[]}|{type:'reserve';eventDate?:string}|{type:'decline'|'attend'|'skip'|'home'|'echo'|'project'|'close';id?:string};
+export const newAkbLife=():AkbLife=>({seen:[],memories:[],cds:[],draws:[],scheduled:null,booking:null,visits:[],missed:[],lastPlan:null,lastProject:null,projects:[],memberFocus:[],deferredMemberRosters:[]});
+const months=(a:string,b:string)=>(Number(b.slice(0,4))-Number(a.slice(0,4)))*12+Number(b.slice(5,7))-Number(a.slice(5,7));
+const age=(s:State)=>Math.floor((months(s.origin.birthDate,s.date)-(s.date.slice(8)<s.origin.birthDate.slice(8)?1:0))/12);
+const nextMonth=(d:string)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()+1);return t.toISOString().slice(0,7);};
+const daysSince=(a:string,b:string)=>(Date.parse(b)-Date.parse(a))/86400000;
+const clamp=(n:number)=>Math.max(0,Math.min(100,n));
+const memberIsEligible=(member:NonNullable<ReturnType<typeof akbMember>>,date:string,momentId?:string)=>{
+  const scope=momentId?eventScopeFor(member,momentId):undefined;
+  return member.eventScopes?.length
+    ?!!scope&&scope.evidenceFrom<=date&&date<=scope.selectableThrough
+    :member.identityEvidenceFrom<=date&&(!member.publiclyActiveThrough||date<=member.publiclyActiveThrough)&&(!member.publiclyUnavailableFrom||date<member.publiclyUnavailableFrom);
+};
+const rosterConfigFor=(m:AkbMoment):EventRosterConfig|undefined=>eventRosterConfigFor(m.id)??(m.memberRoster?{...m.memberRoster,listTitle:'初日名單',noticeText:'官方公告列出的三隊初日預定陣容；這不是當年全體在籍名冊，也不證明每場實際出演。'}:undefined);
+const memberListedForMoment=(m:AkbMoment,memberId:string)=>!!m.memberIds?.includes(memberId)||eventRosterFor(m.id).some(member=>member.id===memberId);
+export const anyWinChance=(p:number,n:number)=>1-(1-p)**n;
+export const chanceLabel=(p:number,n:number)=>`${(100*anyWinChance(p,n)).toFixed(1)}%`;
+const o=(id:string,label:string,description:string,action:AkbAction,cost=0,time=0,leave=0,minEnergy?:number,practice?:'movement'):Choice=>({id,label,description,cost,time,leave,minEnergy,effect:{akb:action,...(practice?{practice}:{})}});
+const TEAM8_ROUTE_OVERVIEW='akb-2014-team8-prefecture-route-launch';
+const TOUR_ANNOUNCEMENT='akb-2006-first-national-tour-advance-announcement';
+const TOUR_ROSTER_POOL='akb-2007-first-tour-roster-pool';
+const TOUR_CITY_UPDATE='akb-2007-first-tour-aichi-fukuoka-schedule-change';
+const TOUR_OPENING_REPORT='akb-2007-first-tour-tokyo-opening-contemporary-report';
+const REGIONAL_TV_FIRST='akb-2007-regional-tv-story-vol2-mbs-diary';
+const REGIONAL_TV_FOLLOWUP='akb-2007-regional-tv-story-vol2-next-morning-diary';
+const TEAM_B_FIRST_STAGE='team-b-first-stage-2007';
+const CHOCOLOVE_ANNOUNCEMENT='chocolove-unit-announcement-2007';
+const CHOCOLOVE_OSAKA_REPORT='akb-2007-osaka-tour-finale-chocolove-report';
+const CHOCOLOVE_STREAM='akb-chocolove-debut-song-online-stream-2007-06-06';
+const WOMEN_ONLY_NOTICE='akb-women-only-theater-notice-2007';
+const WOMEN_ONLY_RESULT='akb-women-only-theater-application-result-2007-05-28';
+const WOMEN_ONLY_PERFORMANCE='akb-women-only-theater-performance-2007-06-03';
+const WOMEN_ONLY_AFTERMATH='akb-women-only-theater-after-report-2007-06-04';
+const WOMEN_ONLY_MEDIA='akb-women-only-barks-report-2007-undated';
+const SEIFUKU_SHIBUYA_REPORT='akb-2007-seifuku-release-shibuya-report';
+const TEAM_B_BEIJING_HEADLINE='akb-2007-beijing-team-b-nikkansports-report';
+const TEAM_B_BEIJING_DETAIL='akb-2007-beijing-team-b-livedoor-followup';
+const THEATER_1000_REPORT='akb-2008-theater-1000th-attendee-report';
+const SKE_PROJECT_ANNOUNCEMENT='ske48-2008-nagoya-expansion-project-announcement';
+const NEMOUSU_PREVIEW='akb-2008-nemousu-first-episode-preview-report';
+const NEMOUSU_DVD_REPORT='akb-2009-nemousu-dvd-release-12-episode-report';
+const ELECTION_CAMPAIGN='akb-2009-election-appeal-comment-program-announced';
+const ELECTION_FIRST='akb-2009-election-first-ranked-snapshot';
+const ELECTION_INTERIM='akb-2009-election-interim-ranked-snapshot';
+const ELECTION_RESULTS='akb-2009-senbatsu-election-results';
+const ELECTION_MOMENTS=[ELECTION_CAMPAIGN,ELECTION_FIRST,ELECTION_INTERIM,ELECTION_RESULTS] as const;
+const RIVER_DAILY='akb-2009-river-release-day-daily-chart';
+const RIVER_WEEKLY='akb-2009-river-first-weekly-single-no1';
+const RIVER_TOUR_ROUTE='akb-2009-river-national-tour-route-announced';
+const RIVER_TOUR_SAPPORO='akb-2009-river-sapporo-time-update';
+const RIVER_TOUR_REMAINING='akb-2009-river-four-stops-time-update';
+const RIVER_TOUR_MOMENTS=[RIVER_TOUR_ROUTE,RIVER_TOUR_SAPPORO,RIVER_TOUR_REMAINING] as const;
+const PARIS_EXPO_REPORT='akb-2009-japan-expo-paris-live-2009-07-03';
+const KAGEKIDAN_NOTICE='akb-2009-infinity-cast-and-schedule-notice';
+const KAGEKIDAN_PRESS='akb-2009-infinity-public-rehearsal-report';
+const KAGEKIDAN_DIARY='akb-2009-infinity-single-attendee-diary';
+const KAGEKIDAN_MOMENTS=[KAGEKIDAN_NOTICE,KAGEKIDAN_PRESS,KAGEKIDAN_DIARY] as const;
+const KAGEKIDAN_RESPONSES=new Set(['kagekidan-schedule-read','kagekidan-schedule-save-a','kagekidan-schedule-save-b','kagekidan-schedule-compare','kagekidan-pia-read','kagekidan-pia-save','kagekidan-diary-read','kagekidan-diary-save']);
+const BUDOKAN_FIRST='akb-2009-budokan-first-live-sponichi-report';
+const BUDOKAN_BROADCAST='akb-2009-budokan-wowow-telecast-notice';
+const BUDOKAN_MOMENTS=[BUDOKAN_FIRST,BUDOKAN_BROADCAST] as const;
+const BUDOKAN_RESPONSES=new Set(['budokan-first-read','budokan-first-save','budokan-wowow-read','budokan-wowow-calendar','budokan-wowow-save']);
+const TEAM_SHUFFLE_NOTICE='akb-2009-team-shuffle-official-blog-followup';
+const TEAM_K_RESET='akb-2010-team-k-reset-observer-report';
+const TEAM_B_THEATER='akb-2010-team-b-theater-no-megami-report';
+const TEAM_A_MOKUGEKISHA='akb-2010-team-a-mokugekisha-report';
+const TEAM_STAGE_MOMENTS=[TEAM_K_RESET,TEAM_B_THEATER,TEAM_A_MOKUGEKISHA] as const;
+const TEAM_ROLLOUT_MOMENTS=[TEAM_SHUFFLE_NOTICE,...TEAM_STAGE_MOMENTS] as const;
+const TEAM_ROLLOUT_RESPONSES=new Set(['team-shuffle-read','team-shuffle-save','team-k-reset-read','team-k-reset-save','team-b-stage-read','team-b-stage-save','team-a-stage-read','team-a-stage-save']);
+const TEAM_OSAKA_YOKOYAMA='akb-2010-team-a-osaka-namba-hatch-yokoyama-substitute-report';
+const TEAM_OSAKA_RESPONSES=new Set(['team-a-osaka-read','team-a-osaka-save']);
+const JUNE2006_WEEK='akb-2006-skirt-hirari-udx-and-first-tv-report';
+const JUNE2006_RESPONSES=new Set(['june2006-week-read','june2006-week-save','june2006-oku-read']);
+const UEMURA_NOTICE='akb-2006-team-k-uemura-ayako-departure-notice-report';
+const UEMURA_RESPONSES=new Set(['uemura-full-read','uemura-date-only','uemura-career-read']);
+const TEAM_K_OPENING_NOTICE='akb-2006-team-k-seishun-girls-first-day-ticket-exchange-notice';
+const TEAM_K_SEATING_NOTE='akb-2006-team-k-seishun-girls-opening-day-seat-layout';
+const TEAM_K_OPENING_MOMENTS=[TEAM_K_OPENING_NOTICE,TEAM_K_SEATING_NOTE] as const;
+const TEAM_K_OPENING_RESPONSES=new Set(['team-k-first-day-read','team-k-first-day-save','team-k-seating-read','team-k-seating-save']);
+const TEAM_K_FINALE='akb-2006-team-k-party-first-stage-senshuraku-attendee-report';
+const TEAM_K_FINALE_RESPONSES=new Set(['team-k-finale-read','team-k-finale-save']);
+// Game-only sample rate. The official notices give no seats, applicant total, or draw odds.
+const WOMEN_ONLY_GAME_SELECTION_CHANCE=AKB_RULES.singleChance;
+const seifukuLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，讀報可以留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班與休息時間安排閱讀':s.job?'你當時可在工時以外留意音樂消息':'你當時可按家庭與日常安排決定';
+  const place=s.residence.country!=='JP'?'你身處日本以外；文章是遊戲中的個人接觸，不能推成2007年跨境可讀率。':s.residence.prefecture==='JP-13'?'你身處東京都，但文章刊出時活動已結束，不證明你曾在澀谷。':`你當時住在${s.residence.prefecture??'日本其他地區'}；這則消息回顧東京已發生的活動，無須把遠征當成粉絲義務。`;
+  return `${schedule}；${place}`;
+};
+const teamBBeijingLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，讀報可以留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班與休息時間安排閱讀':s.job?'你當時可在工時以外留意這則消息':'你當時可按家庭與日常安排決定';
+  const place=s.residence.country==='CN'?'你身在中國；事件地點雖是北京，來源沒有說明公開入場條件，也不代表你住在附近或能到場。':s.residence.country==='JP'?'你在日本，這是一則事後報道；不推定新聞在全國同時觸及。':'你身在日本以外；這是模擬中的個人媒體接觸，不推定當年跨境普及或服務可達。';
+  return `${schedule}；${place}`;
+};
+const theaterMilestoneLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，讀完一篇長報告可以留到功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班與休息時間決定是否細讀':s.job?'你當時可在工時以外留意這則劇場消息':'你當時可按家庭與日常安排決定';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'你住在東京都；讀到報告仍不代表當晚到過秋葉原或進入劇場。':s.residence.country==='JP'?'你住在日本其他地區；可以讀報回看劇場里程碑，不必把遠征當成粉絲義務。':'你身處日本以外；這是模擬中的個人媒體接觸，不推定當年跨境可讀率或現場出席。';
+  return `${schedule}；${place}`;
+};
+const skeProjectLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，讀完公告可以留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班與休息時間安排閱讀':s.job?'你當時可在工時以外留意名古屋的新計畫':'你當時可按家庭與日常安排決定是否追看';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-23'?'你住在愛知県；名古屋・栄成為一個近身的新方向，但記者會是公告安排，不代表你能入場或曾到場。':s.residence.country==='JP'?'你住在日本其他地區；名古屋是新的地方據點，關注它不代表你需要遠征。':'你身處日本以外；這是模擬中的個人消息接觸，不推定當年跨境媒體服務或普及率。';
+  return `${schedule}；${place}`;
+};
+const nemousuLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可先看翌日課堂與家中作息':s.workplace?.schedule==='rotating'?'你當時要對照輪班表、換班可能與睡眠':s.job?'你當時可先看翌日早班、工時與休息安排':'你當時可按家庭作息與其他責任決定';
+  const access=s.residence.country==='JP'?'報道指定CSファミリー劇場，但沒有確定你家是否訂閱、設備能否收看或所在地區是否有可用服務。':'你身處日本以外；來源未確立跨境播放或你所在地的可用途徑。';
+  return `${schedule}；${access}`;
+};
+const electionLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可把消息留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班表與休息日安排閱讀':s.job?'你當時可在工時以外了解選舉消息':'你當時可按家庭與日常安排決定是否追看';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'你在東京都；官方提到劇場公布與影片安排，但這不代表你進場或實際收看。':s.residence.country==='JP'?'你在日本其他地區；可留意自己能接觸的媒體，無須把前往東京當成粉絲義務。':'你在日本以外；這是模擬中的個人消息接觸，不推定當年跨境資訊普及或服務可達。';
+  return `${schedule}；${place}`;
+};
+const riverLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可在放學或功課後看音樂新聞':s.workplace?.schedule==='rotating'?'你當時要在輪班空檔或休息日再看榜單':s.job?'你當時可在工時以外抽空讀消息':'你當時可按家庭與日常安排決定';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'你身處東京都；這是模擬中的報道接觸，不代表你到過發售活動。':s.residence.country==='JP'?'你身處日本其他地區；新聞摘要可成為追看入口，無須為了排名遠征。':'你身處日本以外；這段個人閱讀不推定當年海外榜單傳播或服務可達。';
+  return `${schedule}；${place}`;
+};
+const parisExpoLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可把報道留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班空檔與休息時間安排閱讀':s.job?'你當時可先看工時與休息日':(s.household?.careLoad??0)>=8?'你當時亦要安排照顧責任，先看有沒有不擠壓休息的空檔':'你當時可按家庭與生活安排決定';
+  const place=s.residence.country==='FR'?'你住在法國，與報道所述演出同國；這不代表你在巴黎、知道活動或曾到場。':s.residence.country==='JP'?'你住在日本；遊戲把翌日日本報紙報道抽成一次個人接觸，不推定全國同時得知或赴巴黎。':'你住在日本以外；這是遊戲摘要的一次個人媒體遭遇，不推定2009年當地日文報道可達或跨境傳播普及。';
+  return `${schedule}；${place}`;
+};
+const budokanLifeCue=(s:State,broadcast:boolean)=>{
+  const schedule=age(s)<18?'你當時仍在學，可把新聞留到放學後，或先看翌日課堂安排':s.workplace?.schedule==='rotating'?'你當時需要對照輪班及夜班，不預設能換班或熬夜看節目':s.job?'你當時可按工時與休息日決定何時讀報或核對晚間節目':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任，可選擇只保存日期或略過':'你當時可按工作、家庭與日常作息安排消息時間';
+  const access=broadcast?(s.residence.country==='JP'?'WOWOW公告是日本境內的獨家播送安排；當時訂閱、接收設備與個人觀看均未核實。':'這份公告是日本WOWOW的獨家播送安排；海外服務可達性未核，本作不推定你能收看。'):'本作抽出一則報紙摘要接觸，不表示你當年實際讀過スポニチ原頁或到過武道館。';
+  return `${schedule}；${access}`;
+};
+const teamRolloutLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可把長篇報道留到放學或功課後':s.workplace?.schedule==='rotating'?'你當時要按輪班與睡眠安排閱讀，不預設能換班':s.job?'你當時可在工時與休息之外讀消息':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任，可只存標題或略過':'你當時可按家庭、學習與日常作息安排消息時間';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'舞台消息與東京劇場有關，但閱讀不代表你到過秋葉原或能入場。':s.residence.country==='JP'?'東京公演與你的生活圈可能有距離；讀報不要求遠征，也不推定地方媒體觸及。':'這是遊戲中的個人媒體接觸，不推定你所在地當年可讀日文消息或能跨境赴場。';
+  return `${schedule}；${place}`;
+};
+const teamOsakaLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，可等放學或功課後再讀':s.workplace?.schedule==='rotating'?'你當時要按輪班與睡眠安排閱讀，不預設能換班':s.job?'你當時可在工時與休息之外讀報':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任，可只存線索或略過':'你當時可按自己的學習、工作與家庭日程決定';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-27'?'演出地點在大阪府，與你的生活圈地理上接近；距離不等於有空、買票或入場。':s.residence.country==='JP'?'這是大阪一場有日期的巡演記錄；遠征不是認識它的必要條件。':'你當時在日本以外；這張遊戲媒體卡不推定2010年官方網站的跨境觸及或赴日機會。';
+  return `${schedule}；${place}`;
+};
+const june2006LifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學；20:00節目時間與深夜1:05的預定時段分開看，休息與翌日上學都可以優先':s.workplace?.schedule==='rotating'?'你當時要對照晚班、夜班和休息時間；本作不預設能換班或熬夜':s.job?'你當時可按工時與翌日安排決定是否只存下節目時段':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任，可先保存日期或略過，不必犧牲睡眠':'你當時可按學習、工作、家庭與睡眠安排決定是否讀這週報';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'UDX活動在東京，但住在東京也不等於你到場；各地電視接收情況不由遊戲推定。':s.residence.country==='JP'?'這段回顧提到東京UDX與日本節目時段；地方距離、轉播可達及你是否收看都未知。':'你當時在日本以外；不推定2006年海外電視觸及或你能即時看到日文網頁。';
+  return `${schedule}；${place}`;
+};
+const uemuraLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學；可只留下日期或略過，不必即時理解公告的全部內容':s.workplace?.schedule==='rotating'?'你當時要先對照輪班與休息；只讀公告不代表能改變任何成員安排':s.job?'你當時可按工時與日常安排選讀一段或先保存日期':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任；可以保留最短線索或略過，毋須擠壓休息':'你當時可按自己的生活節奏選擇讀多少內容';
+  const place=s.residence.country==='JP'?'這是AKB48官方Blog公告；居住日本不代表你當時讀過文章、在劇場或知道最後演出':'本作提供的是來源回顧卡，不證明你在日本以外曾即時看到2006年的日文公告';
+  return `${schedule}；${place}`;
+};
+const teamKOpeningLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學；可以先記下日期，稍後再對照課堂和家人安排':s.workplace?.schedule==='rotating'?'你當時需要把公告時間同輪班、休息日對照；保存日期不代表成功換班':s.job?'你當時可先對照工時與可申請空檔；遊戲不替你請假或安排旅程':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任；可以只讀一段或略過，不必擠壓休息':'你當時可按學習、工作與家庭日程決定讀多少';
+  const place=s.residence.country!=='JP'?'這是本作的模擬媒體接觸；2006年海外網頁觸及與日文可讀性未核實。':s.residence.prefecture==='JP-13'?'劇場在秋葉原；住在東京都仍不代表你有時間、預約券或能入場。':'劇場在東京秋葉原；日本其他地域的交通與當日可行性未在這張閱讀卡中模擬。';
+  return schedule+'；'+place;
+};
+const teamKFinaleLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學；可以讀完報道再回到課堂，不必把追場當作每日功課':s.workplace?.schedule==='rotating'?'你當時需要把這位觀眾的時間取捨，放回自己的輪班與休息節奏中':s.job?'你當時可按工時、收入與可用空檔決定追場密度；這張卡不替你安排請假':'你當時可按家庭責任、興趣和休息需要，決定要不要深入閱讀';
+  const place=s.residence.country!=='JP'?'這是本作提供的同期記錄回顧；不表示2006年文章在你的所在地普遍可讀。':s.residence.prefecture==='JP-13'?'即使住在東京都，閱讀也不等於你取得門票或曾在秋葉原。':'你住在日本其他地區；劇場在東京，這張卡只模擬讀報，不假設交通、旅費或入場。';
+  return `${schedule}；${place}`;
+};
+const kagekidanLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學；先對照課堂、放學時間與家人同行安排，不預設你能購票。':s.workplace?.schedule==='rotating'?'你當時要逐一比對晚班、輪班和休息日；選擇只記下日程，不代表成功換班。':s.job?'你當時可先對照工時、下班時間與可申請空檔；沒有替你請假或預留交通。':(s.household?.careLoad??0)>=8?'你當時亦有照顧責任；可只存一組日期或略過，不必擠壓休息。':'你當時可按家庭、學習與生活安排選擇是否比較日期。';
+  const place=s.residence.country==='JP'&&s.residence.prefecture==='JP-13'?'你住在東京都；場地仍需另查交通與當時可行性，不能直接推成你能到場。':s.residence.country==='JP'?'你住在日本其他地區；東京場次可能涉及交通或住宿，這裡只比較日曆，不替你判定負擔。':'你身處日本以外；官方公告不證明當地曾廣泛傳播或你能跨境出行。';
+  return `${schedule}；${place}`;
+};
+const riverTourLifeCue=(s:State)=>{
+  const schedule=age(s)<18?'你當時仍在學，日期可以留到放學後再慢慢比較':s.workplace?.schedule==='rotating'?'你當時要把公告時段與輪班表、休息日逐項對照':s.job?'你當時可以先對照工時與可用週末，不預設一定請到假':'你當時可按家庭責任與日常日程決定要不要記下某一站';
+  const stops=[{prefecture:'JP-34',city:'広島'},{prefecture:'JP-01',city:'札幌'},{prefecture:'JP-04',city:'仙台'},{prefecture:'JP-23',city:'名古屋'},{prefecture:'JP-27',city:'大阪'},{prefecture:'JP-40',city:'福岡'}];
+  const local=stops.find(stop=>stop.prefecture===s.residence.prefecture);
+  const region=s.residence.country==='JP'&&local?`遊戲中的居住地與${local.city}站同屬一道府県；這不等於路程可負擔、行程可配合或你能參加。`:s.residence.country==='JP'?'六站分布在不同地方，你的住處不在主辦城市所在府県；不靠猜測替你計算路程或請假結果。':'六站都在日本；這份模擬不推定海外新聞可達、跨境交通、簽證或你曾到場。';
+  return `${schedule}；${region}`;
+};
+const TOUR_SLOTS=[
+  {date:'2007-03-10',city:'東京',prefecture:'東京都',venue:'東京厚生年金会館',time:'開場16:30／開演17:00'},
+  {date:'2007-03-11',city:'東京',prefecture:'東京都',venue:'東京厚生年金会館',time:'開場15:30／開演16:00'},
+  {date:'2007-03-17',city:'愛知',prefecture:'愛知県',venue:'愛知厚生年金会館',time:'開場16:30／開演17:00'},
+  {date:'2007-03-18',city:'福岡',prefecture:'福岡県',venue:'福岡国際会議場メインホール',time:'開場16:30／開演17:00'},
+  {date:'2007-03-31',city:'大阪',prefecture:'大阪府',venue:'NHK大阪ホール',time:'開場16:30／開演17:00'},
+  {date:'2007-04-01',city:'大阪',prefecture:'大阪府',venue:'NHK大阪ホール',time:'開場15:30／開演16:00'},
+] as const;
+const tourSlotLabel=(date:string)=>{const slot=TOUR_SLOTS.find(item=>item.date===date);return slot?`${slot.city} ${slot.date}（${slot.time}，均為公告預定時間）`:date;};
+const tourPlanLabel=(response:string)=>{
+  const match=response.match(/^tour-plan:(single|multi)(?::(.+))?$/);
+  if(!match)return '';
+  if(match[1]==='multi')return match[2]==='all-six'?'六個預定日期':'多個可能場次';
+  return match[2]?tourSlotLabel(match[2]):'一個可能場次';
+};
+const tourPlanTouchesOsaka=(response:string)=>response.includes('2007-03-31')||response.includes('2007-04-01')||response.includes('all-six');
+const tourLocationCue=(s:State)=>{
+  if(s.residence.country!=='JP')return '你當時身處日本以外；仍可閱讀公告，但跨境交通、入場途徑與個人資格未由來源確立。';
+  const prefecture=s.residence.prefecture;
+  if(!prefecture)return '先按所在地比較東京、愛知、福岡、大阪四個站點的交通與生活安排。';
+  if(TOUR_SLOTS.some(slot=>slot.prefecture===prefecture))return `你當時住在${prefecture}，可先比較同縣站點；實際交通與可否出門仍要看個人安排。`;
+  return `你當時住在${prefecture}，公告列出的站點在東京、愛知、福岡、大阪；跨縣距離與交通成本須按個人情況另查。`;
+};
+const regionalTvScheduleCue=(s:State)=>s.residence.country!=='JP'?'你身處日本以外；同期日記只提MBS，先核對當時是否有可行接收途徑，沒有也可以略過':age(s)<18?'先跟家人核對電視時段和翌日課堂':s.workplace?.schedule==='rotating'?'先看翌日輪班、休息時間與換班可能':s.job?'先看翌日工時、早班與休息時間':'先衡量家庭作息、睡眠和其他安排';
+const teamBReportLifeCue=(s:State)=>`${age(s)<18?'你當時仍在學，可先看放學與功課後的空檔':s.workplace?.schedule==='rotating'?'你當時要按輪班表找時間':s.job?'你當時可按工作班表與休息時間安排':'你當時可按家庭與日常安排決定'}；${s.residence.country==='JP'?(s.residence.prefecture==='JP-13'?'你身處東京都，劇場消息較貼近所在地，但這篇報告仍不證明你能入場。':'你當時身處東京以外，可只讀報告，不必把跨區交通當成必要選擇。'):'你身處日本以外；玩家是否遇到這篇公開網誌屬遊戲情境，不推定當年普遍跨境可讀或可赴日。'}只記錄讀報／了解，不代表本人抽中或到場。`;
+const womenOnlyOutcome=(s:State)=>s.akb?.memories.find(memory=>memory.id===WOMEN_ONLY_NOTICE&&memory.response.startsWith('women-only-result-'))?.response;
+const womenOnlyLifeCue=(s:State)=>{
+  const schedule=s.workplace?.schedule==='rotating'?'先對照輪班、換班與休息日':age(s)<18?'先跟家人核對課堂、同行和交通接送':s.job?'先對照工時、休假申請和往返餘裕':(s.household?.careLoad??0)>=8?'先安排照顧責任及可替手時段':'先看家庭、工作及其他生活安排';
+  const place=s.residence.country!=='JP'?'你身處日本以外；公告沒有確立跨境交通、當年網路可達性或你的入場資格。':s.residence.prefecture==='JP-13'?'你在東京都，但仍須自行衡量東京市內往返、時間和家庭安排。':`你在${s.residence.prefecture??'日本其他地區'}；跨區到秋葉原的車程、費用及能否同行均要按角色生活判斷。`;
+  return `${schedule}。${place}`;
+};
+const womenOnlyTrip=(s:State)=>{
+  const tier=travelTier(s.residence);
+  return {travel:16+tier*18,hours:5+tier*2,leave:s.residence.country!=='JP'?3:tier>=3?2:1};
+};
+const chocoloveLifeCue=(s:State,channel:'announcement'|'report'|'stream')=>{
+  const schedule=age(s)<18?'你當時仍在學，可先衡量功課、社團與家中共用設備':s.workplace?.schedule==='rotating'?'你當時要按輪班與休息日安排':s.job?'你當時可先看工時與休假是否留得出空檔':'你當時可按家庭與日常安排決定';
+  const access=channel==='stream'
+    ?(s.residence.country==='JP'?'RBB報道免費串流，但未證明你的電腦／網路一定能播放；只核對或嘗試，不保證成功。':'你身處日本以外；報道沒有證明Yahoo!動画在你的地區可用。可只記下歌曲或略過，不需要付費。')
+    :channel==='report'
+      ?(s.residence.country==='JP'?(s.residence.prefecture==='JP-27'?'你身處大阪府，但讀到報告仍不等於當年持票或本人入場。':'你當時不在大阪府，可讀一位作者的記錄，不必把跨縣交通當成粉絲義務。'):'你身處日本以外；這是玩家閱讀公開網誌的虛構接觸，不代表當時跨境接收率或實體到場。')
+      :'公告列出大阪兩場預定お披露目；沒有票價、抽選資格或你的入場途徑，無論遠近都可以先只記消息。';
+  return `${schedule}；${access}`;
+};
+const TEAM8_ROUTES=[
+  {slug:'kumamoto',prefecture:'熊本県',place:'熊本',moment:TEAM8_ROUTE_OVERVIEW,source:'AKB15-S771'},
+  {slug:'tokushima',prefecture:'徳島県',place:'徳島',moment:'akb-2014-team8-tokushima-event-update',source:'AKB15-S772'},
+  {slug:'shizuoka',prefecture:'静岡県',place:'靜岡',moment:'akb-2014-team8-shizuoka-event-update',source:'AKB15-S773'},
+  {slug:'nagano',prefecture:'長野県',place:'長野',moment:'akb-2014-team8-nagano-event-update',source:'AKB15-S774'},
+] as const;
+const team8RouteForMoment=(momentId:string)=>TEAM8_ROUTES.find(route=>route.moment===momentId);
+const note=(s:State,text:string,valence:LogEntry['valence']='neutral',causes:string[]=[],sources:string[]=[])=>s.log.push({id:`${s.date}:${s.log.length}`,date:s.date,kind:'life',valence,text,causes,sourceIds:sources});
+function pending(s:State,rule:string,title:string,text:string,choices:Choice[],causes:string[]=[],meta?:Pending['akb']):Pending {
+  return {id:`${rule}:${s.date}:${s.akb!.seen.length}:${s.akb!.draws.length}`,rule,title,text,choices,causes,origin:'composite_fiction',akb:meta};
+}
+const dateLabel=(date:string)=>{const [,year,month,day,hour,minute]=date.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/)??[];return year?`${year}年${Number(month)}月${Number(day)}日${hour?` ${hour}:${minute}`:''}`:date;};
+const sessionLabel=(p:Pool,session:string)=>p.sessionLabels?.[session]??dateLabel(session);
+function dateSubsets(values:string[],maxSize:number):string[][] {
+  const results:string[][]=[];
+  const visit=(start:number,current:string[])=>{
+    if(current.length)results.push([...current]);
+    if(current.length>=maxSize)return;
+    for(let i=start;i<values.length;i++)visit(i+1,[...current,values[i]!]);
+  };
+  visit(0,[]);return results;
+}
+export function canEncounterAkb(s:State):boolean {
+  return age(s)>=6&&(s.residence.country==='JP'||s.date>='2010-01-01')&&(s.origin.family.mediaAccess||s.fan.aware||s.skills.language>=4);
+}
+export function recordAkbWorld(s:State,from:string):void {
+  for(const m of AKB_MOMENTS.filter(m=>m.available>from&&m.available<=s.date&&!m.playerOnly&&(m.id!==UEMURA_NOTICE||s.config.healthStories)))s.log.push({id:`${m.available}:${s.log.length}`,date:m.available,kind:'world',valence:'neutral',text:`${m.title}：${m.text}`,causes:[m.availabilityNote??`公開可知日期 ${m.available}；所述實際／預定日期 ${m.date}`],sourceIds:m.sources});
+}
+function momentReachable(s:State,m:AkbMoment):boolean {
+  if(m.id===UEMURA_NOTICE&&!s.config.healthStories)return false;
+  if(m.id===WOMEN_ONLY_RESULT&&(!['women-only-result-selected','women-only-result-not-selected'].includes(womenOnlyOutcome(s)??'')||s.date>(m.closes??'2007-06-02')))return false;
+  if(m.audienceCountries&&!m.audienceCountries.includes(s.residence.country))return false;
+  if(m.audiencePrefectures&&!m.audiencePrefectures.includes(s.residence.prefecture??''))return false;
+  if((m.audiencePrefectures||m.id==='akb-2016-makuhari-national-handshake-event'||m.id==='akb-2017-okinawa-election-cancellation-notice'||m.id==='akb-2019-akbingo-finale')&&m.closes&&s.date>m.closes)return false;
+  return true;
+}
+// Leave is a monthly capacity proxy, never evidence a particular employer approved a calendar date.
+export function feasibleDates(s:State):number {
+  const w=s.workplace;
+  let n=!s.job||s.employment?.arrangement==='leave'?20:w?.schedule==='flexible'?20:w?.notice==='early'||w?.advance?20:w?.schedule==='rotating'?2:4;
+  n=Math.min(n,Math.max(0,Math.floor(s.leave))*10,Math.max(0,Math.floor(s.freeHours))*4);
+  if((s.household?.careLoad??0)>=12)n=Math.min(n,6);
+  if(s.health.temporaryUntil)n=Math.min(n,4);
+  return Math.max(0,Math.min(AKB_RULES.maxDates,n));
+}
+export function theaterPool(s:State):Pool {
+  const tier=travelTier(s.residence),leave=s.residence.country!=='JP'?3:tier>=3?2:1;
+  return {id:`theater:${s.date.slice(0,7)}`,title:'AKB48劇場觀覽',kind:'theater',eventMonth:nextMonth(s.date),dates:20,chance:AKB_RULES.singleChance,ticket:AKB_RULES.theaterTicket,travel:12+tier*16,hours:4+tier*2,leave,sources:[]};
+}
+export function domePool():Pool {
+  const m=akbMoment('dome-2012')!;
+  return {id:'dome-2012',title:'2012東京ドーム',kind:'concert',eventMonth:'2012-08',dates:3,chance:AKB_RULES.domeChance,ticket:AKB_RULES.domeTicket,travel:0,hours:0,leave:0,sources:m.sources,moment:m.id};
+}
+function concertPool(s:State,m=akbMoment('dome-2012')!):Pool {
+  const override=AKB_CONCERT_SCHEDULE_OVERRIDES[m.id],sessions=override?.sessions;
+  const schedule=sessions?.map(session=>session.dateTime)??(m.dates&&m.dates.length<=3?[...m.dates]:undefined);
+  const labels=sessions?Object.fromEntries(sessions.map(session=>[session.dateTime,session.label])):undefined;
+  const p:Pool={id:m.id,title:m.title,kind:'concert',eventMonth:schedule?.[0]?.slice(0,7)??m.dates?.[0]?.slice(0,7)??'2025-12',dates:schedule?.length??m.dates?.length??6,chance:m.planChance??AKB_RULES.anniversaryChance,ticket:m.planTicket??AKB_RULES.domeTicket,travel:0,hours:0,leave:0,sources:[...new Set([...m.sources,...(override?.sourceIds??[])])],moment:m.id,opens:override?.opensDate??m.opens,closes:override?.closesDate??m.closes,...(schedule?{schedule}:{}),...(labels?{sessionLabels:labels}:{}),...(override?{ticketPriceJpy:override.ticketPriceJpy,planningNote:override.planningNote}:{})},tier=travelTier(s.residence);
+  return {...p,travel:16+tier*18,hours:5+tier*2,leave:s.residence.country!=='JP'?3:tier>=3?2:1};
+}
+export function poolCapacity(s:State,p:Pool):number {
+  // No application to dates the monthly life/work model already rules out.
+  if(age(s)<18||s.leave<p.leave||s.freeHours<p.hours||s.energy<55)return 0;
+  return Math.min(p.dates,feasibleDates(s));
+}
+export function lotteryPending(s:State,p:Pool):Pending {
+  const n=poolCapacity(s,p),single=n?1:0;
+  const scheduled=!!p.opens&&s.date<p.opens;
+  const dateOptions=p.schedule&&p.schedule.length<=4?dateSubsets(p.schedule,n):p.schedule&&p.schedule.length<=AKB_RULES.maxSelectableSessions?dateSubsets(p.schedule,n):[];
+  const applyChoices:Choice[]=dateOptions.length?dateOptions.map(dates=>{
+    const count=dates.length,when=dates.map(session=>sessionLabel(p,session)).join('、'),indices=dates.map(session=>String(p.schedule!.indexOf(session)+1)).join('-');
+    return o(`apply-session-set:${indices}`,`${count===1?'只申請':'申請'}${when} · 至少一中 ${chanceLabel(p.chance,count)}`,
+      `只為列明場次送出遊戲申請；每場 ${100*p.chance}% 為模擬假設，並非官方中籤率。實際能否配合要看活動月的工作、空檔、旅費、家庭與體力；月度空檔不是僱主批准證明。${p.planningNote?` ${p.planningNote}`:''}${scheduled?`等${p.opens}起才送出。`:''}`,
+      {type:'apply',count,dates},0,Math.ceil(count/4));
+  }):[
+    o('apply-one',`${scheduled?'安排':'只'}申請一場 · 至少一中 ${chanceLabel(p.chance,single)}`,`每場 ${100*p.chance}% 假設；先花1小時整理，不收票費。${p.planningNote?` ${p.planningNote}`:''}${scheduled?`等${p.opens}起才送出遊戲申請，下次月度檢查才知道結果。`:''}`,{type:'apply',count:1},0,1),
+    ...(n>1?[o('apply-all',`${scheduled?'安排':'申請'}可去的全部 ${n} 場 · 至少一中 ${chanceLabel(p.chance,n)}`,`按獨立抽選假設計算，並非必中。最多${n}場，只保留一場行程。${p.planningNote?` ${p.planningNote}`:''}${scheduled?`等${p.opens}起才送出，期間生活改變可能減少可申請場數。`:''}`,{type:'apply',count:n},0,Math.ceil(n/4))]:[]),
+  ];
+  return pending(s,'akb_lottery',`${p.title}：要怎樣申請？`,
+    `${p.schedule?.length?`按公布的個別場次申請；`:'選定一場，還是申請目前可去的多場？'}中籤只是下一步；要另付票費，活動月再檢查旅費、班表與體力。本段抽選及${p.kind==='theater'?'20個模擬檔期':'個人票務'}為遊戲設定。${p.ticketPriceJpy?` ${p.planningNote??''}遊戲票費${p.ticket}為抽象生活單位，不作日圓換算。`:''}`,[
+      ...applyChoices,
+      o('lottery-home','今次先在宅關注','不申請、不花費，也不會減少對團體的喜愛。',{type:'home'}),
+      o('lottery-skip','先把時間留給其他生活','日後還可以重新規劃；這個檔期不會無限保留。',{type:'close'}),
+    ],[`本次可申請 ${n}/${p.dates} 場；受班表、空檔、家庭與本月時間限制`,`單場${100*p.chance}%，至少一次中籤=1−(1−p)^n；假設各場獨立`,`票費 ${p.ticket}；活動月旅費 ${p.travel}／時間 ${p.hours}／空檔 ${p.leave}；均為抽象生活單位`,...(p.ticketPriceJpy?[`官方一般席票價 ${p.ticketPriceJpy} 日圓；遊戲票費不作匯率換算`]:[])],{pool:p});
+}
+export function akbChoiceReason(s:State,c:Choice):string|null {
+  if(c.effect.akb?.type==='member_focus'){
+    const moment=akbMoment(c.effect.akb.momentId),member=akbMember(c.effect.akb.memberId);
+    if(!moment||!memberListedForMoment(moment,c.effect.akb.memberId)||!member||!memberIsEligible(member,s.date,moment.id))return '這位成員不在這次事件的公開名單或可選日期範圍內';
+    if(s.akb?.memberFocus?.some(x=>x.memberId===member.id))return '你已記下想多認識這位成員';
+  }
+  if(c.effect.akb?.type==='member_roster'){
+    const moment=akbMoment(c.effect.akb.momentId);
+    const roster=moment?rosterConfigFor(moment):undefined;
+    const eventMembers=moment?eventRosterFor(moment.id):[];
+    if(!moment||!roster||eventMembers.length!==roster.groupSize*roster.groupLabels.length)return '這則事件沒有可用的具名完整名單';
+    if(c.effect.akb.response!=='skip'&&s.date>roster.selectableThrough)return '這份事件名單的遊戲自選期限已過';
+    if(c.effect.akb.response==='open'&&s.fan.interest<AKB_RULES.memberSuggestionThreshold)return `熟悉度達 ${AKB_RULES.memberSuggestionThreshold} 後才可查看完整名單`;
+  }
+  if(c.effect.akb?.type==='apply'){
+    const p=s.pending?.akb?.pool;if(!p)return '目前沒有可申請檔期';
+    if(s.akb?.booking)return '先完成或放下已有行程';
+    if(s.akb?.scheduled)return '已有一段待開放的申請安排';
+    if(s.akb?.draws.some(d=>d.pool.id===p.id))return '這一輪已申請，不能重抽';
+    if(poolCapacity(s,p)<c.effect.akb.count)return `目前班表／交通／體力只容許 ${poolCapacity(s,p)} 場，這個安排不可行`;
+    if(c.effect.akb.dates&&(!p.schedule||c.effect.akb.dates.length!==c.effect.akb.count||new Set(c.effect.akb.dates).size!==c.effect.akb.dates.length||c.effect.akb.dates.some(date=>!p.schedule!.includes(date))))return '申請日期與這段已核實的公演日程不一致';
+    if(p.eventMonth<=s.date.slice(0,7))return '活動月份已到，不能回頭申請';
+    if(p.closes&&s.date>p.closes)return `本段公告販售期已於 ${p.closes} 結束，不補造新售票輪次`;
+  }
+  if(c.effect.akb?.type==='reserve'&&c.effect.akb.eventDate){
+    const d=s.akb?.draws.find(item=>!item.resolved);
+    if(!d?.wonDates?.includes(c.effect.akb.eventDate))return '只能保留本輪實際抽中的日期';
+  }
+  return null;
+}
+function memberRosterPending(s:State,m:AkbMoment,returning=false):Pending {
+  const roster=rosterConfigFor(m);
+  if(!roster)throw new Error('這則事件沒有設定成員名單分組');
+  const members=eventRosterFor(m.id).filter((member):member is NonNullable<ReturnType<typeof akbMember>>=>!!member&&memberIsEligible(member,s.date,m.id));
+  const expected=roster.groupSize*roster.groupLabels.length;
+  const memberIds=members.map(member=>member.id);
+  const groupCounts=new Map(roster.groupLabels.map(label=>[label,0]));
+  for(const member of members){const scope=eventScopeFor(member,m.id);if(scope&&groupCounts.has(scope.groupLabel))groupCounts.set(scope.groupLabel,groupCounts.get(scope.groupLabel)!+1);}
+  if(new Set(memberIds).size!==expected||members.length!==expected||roster.groupLabels.some(label=>groupCounts.get(label)!==roster.groupSize))throw new Error(`事件限定名單不完整：預期${expected}人，實際${members.length}人`);
+  const choices=members.map(member=>{const scope=eventScopeFor(member,m.id)!;return o(`akb-member:${member.id}`,`${scope.groupLabel}${scope.subgroupLabel?`｜${scope.subgroupLabel}`:''}｜${member.nameJa}${scope.identityStatus==='candidate'?'（身份對應候選）':''}`,`按這份事件名單的公開姓名記下想多了解的人；這是玩家自己的追蹤方向，不表示成員私人回應。${scope.identityStatus==='candidate'?'中央身份對應仍待核，本次只按來源姓名列出。':''}`,{type:'member_focus',memberId:member.id,momentId:m.id},0,2);});
+  choices.push(o('akb-member-roster-defer',returning?'之後再看看':'先多認識AKB，遲些再選','不作單一成員選擇；待之後再接觸AKB消息、熟悉度到達門檻時，才重新提供這份有期限的名單。',{type:'member_roster',momentId:m.id,response:'defer'}));
+  choices.push(o('akb-member-roster-skip','暫時不選，繼續自己的生活','不記下推し、不扣興趣；今次選擇可以略過。',{type:'member_roster',momentId:m.id,response:'skip'}));
+  const groups=roster.groupLabels.length===1?`${roster.groupLabels[0]}共${expected}名`:roster.groupLabels.map(label=>`${label} ${roster.groupSize}名`).join('、');
+  return pending(s,'akb_member_roster',returning?`你說過想再熟悉一些：要看看${roster.listTitle}嗎？`:`${roster.listTitle}：想先認識哪一位？`,
+    `${groups}。${roster.noticeText}${returning?'延期後你又接觸過AKB消息，現在可以重新查看。':''}`,
+    choices,[`來源：${m.sources.join('、')}；名單只適用於這次事件`,`名單選項期限 ${roster.selectableThrough} 是遊戲窗口，不是成員在籍日期`,`候選身份保留為候選，不推定個人履歷或私人互動`],{moment:m.id});
+}
+function deferredMemberRosterPending(s:State,m:AkbMoment):Pending {
+  const roster=rosterConfigFor(m);
+  if(!roster)throw new Error('缺少延期名單設定');
+  return pending(s,'akb_member_roster_return','你又多認識了一點AKB：要重看當年的名單嗎？',
+    `你之前選擇先不決定；延期後又接觸了其他AKB消息，熟悉度也達到遊戲門檻。要重新查看${roster.listTitle}，還是繼續留白？`,[
+      o('akb-member-roster-return-open',`重新打開${roster.listTitle}`,`打開同一份${roster.groupSize*roster.groupLabels.length}人事件名單；可以選一位、再等等或直接略過。`,{type:'member_roster',momentId:m.id,response:'open'}),
+      o('akb-member-roster-return-defer','再過一段時間才決定','如果期限前又有新的AKB接觸、熟悉度仍達門檻，之後才再提醒一次。',{type:'member_roster',momentId:m.id,response:'defer'}),
+      o('akb-member-roster-return-skip','不再追這份名單','保留自己的生活節奏；不會減少已累積的喜愛。',{type:'member_roster',momentId:m.id,response:'skip'}),
+    ],[`延期後新增至少一次AKB記憶；熟悉度門檻 ${AKB_RULES.memberSuggestionWideThreshold} 為遊戲設計假設`,`完整名單仍限於事件公告，不代表完整在籍資料`],{moment:m.id});
+}
+function budokanStreamChoices(s:State,m:AkbMoment):Choice[] {
+  if(m.id!=='budokan-hulu-streams-20'||!m.closes||s.date>m.closes)return [];
+  const sessions=AKB_CONCERT_SCHEDULE_OVERRIDES['budokan-20']?.sessions??[];
+  return [
+    ...sessions.map(session=>o(`akb-stream-single:${session.dateTime}`,`選購單場配信券 · ${session.label}（¥3,900）`,`官方單場價格為¥3,900；遊戲扣${AKB_RULES.streamSingleTicket}生活單位及1小時，均為本作抽象假設。這只記錄購票選擇，不代表平台已完成交易或你已觀看。播映與回看日期依官方公告；所在地服務、付款方式與時差仍須自行確認。`,{type:'react',id:m.id,response:`stream-single:${session.dateTime}`},AKB_RULES.streamSingleTicket,1)),
+    o('akb-stream-pass','選購六場通行券（¥9,800）','官方通行券包含六場配信及兩次Watch Party；遊戲扣10生活單位及1小時是抽象假設。此選項只記錄購票決定，不代表平台交易成功或看完任何一場；所在地可用性和付款方式仍須自行確認。',{type:'react',id:m.id,response:'stream-pass'},AKB_RULES.streamPassTicket,1),
+    o('akb-stream-defer','先確認所在地服務與支付方式，之後再決定','不扣生活費。可在官方售票期限前延後一個月再看一次選項；本作沒有自行檢查Hulu的地域支援或帳戶資格。',{type:'react',id:m.id,response:'stream-defer'},0,1),
+  ];
+}
+function news(s:State,m:AkbMoment):Pending {
+  const old=s.akb!.memories.some(x=>x.id==='10nen-release');
+  const priorHanayashikiNotice=m.id==='akb-2006-hanayashiki-single-attendee-diary'&&s.akb!.memories.some(memory=>memory.id==='akb-2006-skirt-hirari-benefit-followup');
+  const priorBeginnerNomination=m.id==='akb-2010-beginner-record-award-result'&&s.akb!.memories.some(memory=>memory.id==='akb-2010-beginner-record-award-nomination');
+  const priorSuperMarikoBook=m.id==='akb-2010-shinoda-mariko-photobook-release'&&s.akb!.memories.some(memory=>memory.id==='akb-2009-shinoda-super-mariko-photobook-release'&&memory.response!=='ignore');
+  const team8Route=team8RouteForMoment(m.id);
+  const team8PriorPlan=team8Route&&s.akb!.memories.some(memory=>memory.response===`team8-route-plan:${team8Route.slug}`&&memory.observed<m.available);
+  const tourPlan=s.akb!.memories.find(memory=>memory.id===TOUR_ANNOUNCEMENT&&memory.response.startsWith('tour-plan:'));
+  const tourPlanKind=tourPlan?tourPlanLabel(tourPlan.response):'';
+  const regionalTvPrior=s.akb!.memories.find(memory=>memory.id===REGIONAL_TV_FIRST&&(memory.response==='regional-tv-check'||memory.response==='regional-tv-watch'));
+  const womenOutcome=womenOnlyOutcome(s);
+  const womenDayMemory=s.akb!.memories.find(memory=>memory.id===WOMEN_ONLY_PERFORMANCE);
+  const linkedFocusNames=(s.akb!.memberFocus??[]).filter(item=>m.memberIds?.includes(item.memberId)).map(item=>akbMember(item.memberId)?.nameJa??item.memberId);
+  const focusContext=linkedFocusNames.length?`你之前記下想多了解${linkedFocusNames.join('、')}；這則公開消息亦列出相關成員。這是你留意到的公開資料連結，不表示成員知道你的存在或作出私人回應。`:'';
+  const noticedSkirtBefore=m.id==='akb-2006-skirt-hirari-benefit-followup'&&s.akb!.memories.some(memory=>memory.id==='indie-second-skirt-hirari-2006');
+  const team8TimeCue=s.workplace?.schedule==='rotating'?'先對照輪班表與可換班的日子':age(s)<18?'先和家人核對課堂、交通接送與同行安排':s.job?'先對照班表、休假申請時間和往返餘裕':'先對照家庭安排、交通時間與其他生活責任';
+  const team8PlaceCue=team8Route?(s.residence.country==='JP'&&s.residence.prefecture===team8Route.prefecture?`你目前的起點在${team8Route.prefecture}，可先查當地交通與活動窗口；公告免費入場不代表交通免費。`:s.residence.country==='JP'?`如要由現居地跨縣到${team8Route.prefecture}，需另查車程、費用與是否需要住宿。`:`如果身處日本以外，公告不提供跨境交通或入境安排；先核對自己的時間、費用與當時可行性。`):'';
+  const team8Ended=!!m.closes&&s.date>m.closes;
+  const team8Context=m.id===TEAM8_ROUTE_OVERVIEW?`${team8Ended?'四個週末的公告窗口已過；現在只可回看路線，不能補記成當年出席。':`${team8TimeCue}。四站距離與交通條件各異，免費入場不代表旅費免費；你可先比較地點，不必選行程。`}`:team8Route?(team8Ended?`活動窗口已過；${team8PriorPlan?`你當時曾暫存${team8Route.prefecture}週末，但計劃沒有被記成請假、出發或出席。`:''}現在只可回看公告，不能補記成當年到場。`:team8PriorPlan?`你早前把${team8Route.prefecture}這個週末暫存為可能行程；本次公告補上當時公布的場地／時段，讓你重新衡量。之前的計劃仍不等於請假、出發或到場。`:`${team8TimeCue}。${team8PlaceCue}`):'';
+  const tourContext=m.id===TOUR_ANNOUNCEMENT?(s.date>'2007-01-15'?'柱の会先行登記期限已過；這不代表曾有一般販售或其他入場途徑。':`${tourLocationCue(s)}${age(s)<18?'先與家人核對同行、課堂和交通安排。':s.workplace?.schedule==='rotating'?'先對照輪班表和可換班日期。':s.job?'先對照工作班表、休假申請與跨城市交通。':'先核對工作、家庭和出行時間。'}這張卡只記規劃意向，不代表會員身分、實際申請或入場。`):m.id===TOUR_ROSTER_POOL&&tourPlan?`你早前把「${tourPlanKind}」放進私人日程筆記；1月19日公告仍只是26名候選、預定選出20人，每站人選要待拍攝班表後公布。沒有實際送出FC申請。`:m.id===TOUR_CITY_UPDATE&&tourPlan?`你之前比較過「${tourPlanKind}」；這次官方更新涉及愛知、福岡的預定出演安排，可以重新衡量想追的城市。先前的日程筆記不代表已抽中或到場。`:m.id===TOUR_OPENING_REPORT&&tourPlan?`你早前比較過「${tourPlanKind}」；現在讀到東京首站的同期報道。這不證明你曾到任何場次，也不替你補造巡演其他場次的出席紀錄。`:'';
+  const regionalTvContext=m.id===REGIONAL_TV_FIRST&&tourPlan&&tourPlanTouchesOsaka(tourPlan.response)?`你早前把大阪3月31日／4月1日的預定日，或整組巡演日期，列入私人比較；這位日記作者也寫大阪行程難安排，但沒有解釋原因。這只是兩份個人日程各自碰上同一日期，不表示你的工作、家庭或預算與作者相同。`:m.id===REGIONAL_TV_FOLLOWUP&&regionalTvPrior?`你前一日選擇核對MBS時段／家庭安排，或嘗試留意預定節目；翌晨這位作者發了自己的觀後日記。它不證明你的訊號正常、節目完整播出或你看過同一內容。`:'';
+  const womenOnlyContext=m.id===WOMEN_ONLY_RESULT
+    ?womenOutcome==='women-only-result-selected'?`本作抽樣結果：你收到模擬當選通知。抽樣沿用一般劇場玩法的${Math.round(WOMEN_ONLY_GAME_SELECTION_CHANCE*100)}%參數，只是GAME_ASSUMPTION，絕非當年官方中籤率；下一步仍要衡量行程。`:`本作抽樣結果：你沒有收到模擬當選通知。這是遊戲抽樣，不是歷史個人紀錄；官方曾列咖啡區螢幕與候補流程，仍可選擇查看。`
+    :m.id===WOMEN_ONLY_PERFORMANCE
+      ?womenOutcome==='women-only-result-selected'?`你早前選擇模擬報名，本作抽樣把你列作「模擬當選」；只有玩家再選擇並支付抽象成本，才會記作虛構觀演。這不是歷史中選或實際入場紀錄。`:womenOutcome==='women-only-result-not-selected'?`你早前選擇模擬報名，但本作抽樣沒有給你當選名額；如果當時條件適用且能到場，仍可考慮候補或咖啡螢幕，結果不會自動成功。`:`目前沒有你的模擬報名／當選紀錄；當日公告仍容許其他女性領取候補整理券，是否符合條件與能否前往由玩家自行判斷。`
+    :m.id===WOMEN_ONLY_AFTERMATH
+      ?womenDayMemory?.response==='women-only-attend'?`你在遊戲中選擇了按模擬當選安排前往；這是玩家生成的親歷路線，不表示真實玩家身份或成員認識你。`:womenDayMemory?.response==='women-only-cafe'?`你在遊戲中選擇到咖啡區看螢幕；這不代表取得劇場票或與成員互動。`:womenDayMemory?.response==='women-only-standby'?`你在遊戲中嘗試候補，但沒有把未知的取消結果改寫成成功入場。`:''
+    :'';
+  const skeProjectMemory=s.akb!.memories.find(memory=>memory.id===SKE_PROJECT_ANNOUNCEMENT&&(memory.response==='ske-project-read'||memory.response==='ske-project-save'));
+  const nemousuPreviewMemory=s.akb!.memories.find(memory=>memory.id===NEMOUSU_PREVIEW&&(memory.response==='nemousu-preview-read'||memory.response==='nemousu-access-check'));
+  const skeDebutFollowup=m.id==='ske48-2008-sunshine-sakae-theater-debut'&&skeProjectMemory?(skeProjectMemory.response==='ske-project-read'?' 你在初夏讀過名古屋擴展計畫；現在才從後來的報道得知劇場初日，當時的「今秋」已成為一段新據點的開始。這是你自己的追看脈絡，不表示你參加了記者會或去過劇場。':' 你曾把6月5日記者會安排存下，等秋天再看消息；現在讀到劇場初日的後續報道。保存日期不表示你到場、聽到記者會內容或見證公演。'):'';
+  const nemousuDvdFollowup=m.id===NEMOUSU_DVD_REPORT&&nemousuPreviewMemory?` 你去年曾讀過節目預告或核對過家中收視與夜間作息；這次只讀到DVD發售報道。之前的核對不證明你收過訊號，也不代表現在買到或看過DVD。`:'';
+  const electionCampaignMemory=s.akb!.memories.some(memory=>memory.id===ELECTION_CAMPAIGN&&(memory.response==='election-read'||memory.response==='election-save'));
+  const electionFirstMemory=s.akb!.memories.some(memory=>memory.id===ELECTION_FIRST&&(memory.response==='election-read'||memory.response==='election-save'));
+  const electionInterimMemory=s.akb!.memories.some(memory=>memory.id===ELECTION_INTERIM&&(memory.response==='election-read'||memory.response==='election-save'));
+  const electionFollowup=m.id===ELECTION_FIRST&&electionCampaignMemory?' 你之前讀過或保存過規則公告；現在才看到第一張速報。這是自己的消息順序，不代表投票或進過劇場。':m.id===ELECTION_INTERIM&&electionFirstMemory?' 你在較早時留意過速報；如今再遇中間結果。這只連起兩次個人讀報記憶，不重建名單或票數變化。':m.id===ELECTION_RESULTS&&(electionCampaignMemory||electionFirstMemory||electionInterimMemory)?' 這場選舉在你自己的時間線裡曾有公告、速報或中間更新；讀過哪些部分由你決定，沒有記成投票、到場或完整跟看。':'';
+  const riverDailyMemory=s.akb!.memories.some(memory=>memory.id===RIVER_DAILY&&(memory.response==='river-report-read'||memory.response==='river-report-save'));
+  const riverFollowup=m.id===RIVER_WEEKLY&&riverDailyMemory?' 你之前已讀過或保存《RIVER》初日榜消息；這次才遇上首週週榜結果。日榜與週間榜各有自己的統計期，之前的記憶不代表購買唱片或連續追蹤。':'';
+  const riverTourMemory=s.akb!.memories.some(memory=>RIVER_TOUR_MOMENTS.includes(memory.id as typeof RIVER_TOUR_MOMENTS[number])&&(memory.response==='river-tour-read'||memory.response==='river-tour-save'));
+  const riverTourFollowup=RIVER_TOUR_MOMENTS.includes(m.id as typeof RIVER_TOUR_MOMENTS[number])&&riverTourMemory?' 你之前已讀過或保存過《RIVER》全國握手會預告；這則更新只把新的官方預定時段接到你的個人消息時間線，不代表買碟、出行或到場。':'';
+  const infinityScheduleMemory=s.akb!.memories.find(memory=>memory.id===KAGEKIDAN_NOTICE&&['kagekidan-schedule-read','kagekidan-schedule-save-a','kagekidan-schedule-save-b','kagekidan-schedule-compare'].includes(memory.response));
+  const infinityPressMemory=s.akb!.memories.find(memory=>memory.id===KAGEKIDAN_PRESS&&(memory.response==='kagekidan-pia-read'||memory.response==='kagekidan-pia-save'));
+  const infinityContext=m.id===KAGEKIDAN_PRESS&&infinityScheduleMemory?' 你之前整理過兩組預定時段；這篇公開彩排報道補上作品介紹，但不代表你成功申請或看過演出。':m.id===KAGEKIDAN_DIARY&&(infinityScheduleMemory||infinityPressMemory)?' 你之前留過官方時段或讀過開演前報道；這是一位觀眾對11月7日下午B組場次的個人記述，與你的私人日程筆記並列，不證明你本人到場。':'';
+  const budokanReportMemory=s.akb!.memories.some(memory=>memory.id===BUDOKAN_FIRST&&(memory.response==='budokan-first-read'||memory.response==='budokan-first-save'));
+  const budokanContext=m.id===BUDOKAN_BROADCAST&&budokanReportMemory?' 你之前已在自己的消息時間線留意過初武道館報道；這次只多了一個播送方公布的預定電視檔期，沒有替你補成收看紀錄。':'';
+  const priorTeamRolloutMemory=s.akb!.memories.some(memory=>TEAM_ROLLOUT_MOMENTS.includes(memory.id as typeof TEAM_ROLLOUT_MOMENTS[number])&&TEAM_ROLLOUT_RESPONSES.has(memory.response));
+  const teamRolloutFollowup=TEAM_STAGE_MOMENTS.some(id=>id===m.id)&&priorTeamRolloutMemory?' 你早前已讀過或保存過組閣／另一隊的新公演消息；這次只是下一段報道接上自己的追看時間線，不代表熟悉全部成員、到場或每一隊都跟過。':'';
+  const newsText=m.text+(m.quote?' '+m.quote:'')+(m.id==='10nen-sales'&&old?' 你想起之前留意《10年桜》的那一次。':'')+(noticedSkirtBefore?' 你之前已把《スカート、ひらり》留作一段記憶；這次是公告更新，並不代表特典資格或抽選結果。':'')+(priorHanayashikiNotice?'你早前讀過官方的預定安排；這篇是活動當日一名參加者的網誌，兩者分屬官方公告與個人目擊。':'')+(priorBeginnerNomination?'你之前記下了《Beginner》入選的消息；如今讀到結果，等待的這段時間也成為你自己的年末記憶。':'')+(priorSuperMarikoBook?'你去年曾留意《SUPER MARIKO》；這是另一冊獨立出版物，之前的記憶不代表你買過任何一本。':'')+(focusContext?' '+focusContext:'')+(team8Context?' '+team8Context:'')+(tourContext?' '+tourContext:'')+(regionalTvContext?' '+regionalTvContext:'')+(womenOnlyContext?' '+womenOnlyContext:'')+skeDebutFollowup+nemousuDvdFollowup+electionFollowup+riverFollowup+riverTourFollowup+infinityContext+budokanContext+teamRolloutFollowup;
+  const visibleMemberIds=rosterConfigFor(m)?eventRosterFor(m.id).map(member=>member.id):(m.memberIds??[]);
+  const visibleMembers=visibleMemberIds.map(akbMember).filter((member):member is NonNullable<ReturnType<typeof akbMember>>=>!!member&&memberIsEligible(member,s.date,m.id)&&!s.akb!.memberFocus?.some(x=>x.memberId===member.id));
+  const suggestionCount=s.fan.interest>=AKB_RULES.memberSuggestionWideThreshold?3:2;
+  const suggestions:typeof visibleMembers=[];
+  const remaining=[...visibleMembers];
+  while(remaining.length&&suggestions.length<suggestionCount){
+    const i=Math.floor(draw(s.rng,`akb.member-suggestions:${m.id}`)*remaining.length);
+    suggestions.push(remaining.splice(i,1)[0]!);
+  }
+  const focusChoices=s.fan.interest>=AKB_RULES.memberSuggestionThreshold?suggestions.map(member=>{const scope=eventScopeFor(member,m.id);return o(`akb-member:${member.id}`,`多認識一點：${scope?.subgroupLabel?`${scope.subgroupLabel}｜`:''}${member.nameJa}${scope?.identityStatus==='candidate'?'（身份對應候選）':''}`,`按公開姓名記下一位你想繼續了解的成員；這不是正式推し承諾，也不表示成員對你有私人回應。${scope?.identityStatus==='candidate'?'中央身份對應仍待核，本次只按來源姓名列出。':''}`,{type:'member_focus',memberId:member.id,momentId:m.id},0,2);}):[];
+  const roster=rosterConfigFor(m);
+  const fullRosterChoice=roster&&s.date<=roster.selectableThrough?[s.fan.interest>=AKB_RULES.memberSuggestionThreshold
+    ?o('akb-member-roster-open',`查看${roster.listTitle}（${eventRosterFor(m.id).length}人）`,`按這次事件公布的名單自行選擇；它不代表當時全體在籍成員。可以先看名單、延期，或略過。`,{type:'member_roster',momentId:m.id,response:'open'})
+    :o('akb-member-roster-defer-news','先多認識AKB，之後再決定','先不選成員；日後再接觸AKB消息並達到熟悉度門檻時，才重新提供這份有期限的名單。',{type:'member_roster',momentId:m.id,response:'defer'})]:[];
+  const streamChoices=budokanStreamChoices(s,m);
+  const nambaChoices=m.id==='akb-2016-kimi-wa-melody-namba-cafe-lyric-quiz'&&!!m.closes&&s.date<=m.closes?[o('akb-namba-visit','對照班表與家庭安排，找一個時段去難波試試','花3小時及1日空檔的遊戲容量；不模擬真實門票或贈品資格。公告列有平日與週末時段，但活動費用與入場規則未核實。',{type:'react',id:m.id,response:'local-attend'},0,3,1,45)]:[];
+  const makuhariChoices=m.id==='akb-2016-makuhari-national-handshake-event'&&!!m.closes&&s.date<=m.closes?[
+    o('akb-makuhari-ticket-check','先核對活動券、工作班表和家庭安排','花2小時查對哪些初回限定盤活動券適用，以及自己能否安排11月26日；只記錄查詢，不代表已有活動券、獲批假期或到場。',{type:'react',id:m.id,response:'local-check'},0,2),
+    ...(s.date<m.date?(()=>{const tier=travelTier(s.residence),travel=16+tier*18,hours=5+tier*2,leave=s.residence.country!=='JP'?3:tier>=3?2:1;return [o('akb-makuhari-plan','按目前生活能力預留幕張行程','預留交通生活單位、時間及空檔都是遊戲模型；這代表先作計劃，不代表已有合資格券、僱主批准、買到會場CD或活動實際舉行。',{type:'react',id:m.id,response:'local-plan'},travel,hours,leave,55)];})():[]),
+  ]:[];
+  const okinawaChoices=m.id==='akb-2017-okinawa-election-cancellation-notice'&&!!m.closes&&s.date<=m.closes?[
+    o('akb-okinawa-contingency-check','對照自己的活動票或旅行安排，查看取消後如何處理','花2小時核對官方公告：活動票與JTB官方旅行團退款、通し券後續權益及劇場觀看抽選安排。只記錄查詢，不表示你持有票、已買旅行、收到退款或抽中觀看；自行安排的交通住宿如何處理仍未由此公告確立。',{type:'react',id:m.id,response:'local-check'},0,2),
+  ]:[];
+  const akbingoScheduleCue=s.workplace?.schedule==='rotating'?'先核對輪班表與翌日休息安排':s.job?'先核對翌日班表和早班時間':age(s)<18?'先核對翌日課堂與家庭安排':'先核對翌日工作、家庭與生活安排';
+  const akbingoChoices=m.id==='akb-2019-akbingo-finale'&&!!m.closes&&s.date<=m.closes?[
+    o('akb-akbingo-access-check','查所在地電視播出與官方回看服務','花2小時對照地方電視台班表及映像倉庫規則。官方2019年2月公告列月費980円（未稅）及逐週當日配信安排；此處只做歷史資訊查核，不扣會員費、不假設服務在你的地域／海外可用，也不證明最終回曾上架。',{type:'react',id:m.id,response:'broadcast-check'},0,2),
+    o('akb-akbingo-watch','若已有合法收看途徑，按生活安排決定是否看最終回',`${akbingoScheduleCue}；當年節目表標示日本時間24:59（民用時鐘翌日00:59）。花1小時遊戲時間；只有選此項才記作虛構玩家選擇的收看經歷，不表示各地都有播出、官方服務可跨境或最終回必定上架，也不替你購買會員。`,{type:'react',id:m.id,response:'broadcast-watch'},0,1),
+  ]:[];
+  const kfcFanLifeCue=s.workplace?.schedule==='rotating'?'先看輪班表和下一段休息日':age(s)<18?'等放學與課業安排允許':'先看工作、家庭和生活空檔';
+  const kfcFanVideoChoices=m.id==='akb-2013-kfc-fan-version-global-submissions'?[ 
+    o('akb-fan-video-watch','若當時所在地能看，找一個空檔看 FAN Ver',`${kfcFanLifeCue}；花1小時觀看官方頻道的參與者合輯。這只記錄虛構玩家自行選擇觀看，不代表玩家參與製作、所在國列入影片或任何地區普遍可用。`,{type:'react',id:m.id,response:'fan-video-watch'},0,1),
+    o('akb-fan-video-share','把官方連結傳給一位朋友，聊聊這首歌怎樣傳到不同地方',`若當時有合適的朋友和空檔，花1小時分享公開連結。對方是否觀看或回覆不作保證，也不把任何真實參與者寫成認識玩家。`,{type:'react',id:m.id,response:'fan-video-share'},0,1),
+  ]:[];
+  const team8RoutesForCard=m.id===TEAM8_ROUTE_OVERVIEW?TEAM8_ROUTES:team8Route?[team8Route]:[];
+  const team8Choices=!team8Ended&&team8RoutesForCard.length?[
+    ...team8RoutesForCard.map(route=>o(`akb-team8-check:${route.slug}`,`核對${route.prefecture}公告與自己的班表`,`花2小時讀這一站的官方行程。只記錄查公告，不表示你持有交通票、獲批假期、已出發或到場；${route.prefecture}活動免費入場不代表旅費免費。`,{type:'react',id:m.id,response:`team8-route-check:${route.slug}`},0,2)),
+    ...team8RoutesForCard.map(route=>o(`akb-team8-plan:${route.slug}`,`暫存${route.prefecture}這個週末作為可能行程`,`${team8TimeCue}；花1小時作遊戲內日程整理，不扣旅行費、不代請假，也不承諾同行或出發。官方公告所述為預定出演，免費入場不等於零交通成本；只有此選擇會留下「暫存計劃」記憶，不記作出席。`,{type:'react',id:m.id,response:`team8-route-plan:${route.slug}`},0,1)),
+  ]:[];
+  const tourAnnouncementChoices=m.id===TOUR_ANNOUNCEMENT&&!!m.closes&&s.date<=m.closes?[
+    o('akb-tour-check','先查柱の会先行規則與六個預定日','花2小時整理官方公告。公告給出每次最多4張、可申請多場，但未給票價、中籤率、一般販售規則或玩家當時資格；只記查詢，不代表持有會員資格或送出申請。',{type:'react',id:m.id,response:'tour-check'},0,2),
+    ...TOUR_SLOTS.map(slot=>o(`akb-tour-plan-single:${slot.date}`,`暫存${tourSlotLabel(slot.date)}為一場候選`,`花1小時比較這個預定場次與工作、課堂、家庭安排。公告時間仍屬預定；只記一個日期偏好，不扣旅費、不請假、不提交申請。`,{type:'react',id:m.id,response:`tour-plan:single:${slot.date}`},0,1)),
+    o('akb-tour-plan-multi-all','把六個預定日期一併列入比較筆記','花2小時比較東京、愛知、福岡、大阪六個預定日期；公告允許FC申請多場，但此選項只記比較所有日期，不代表你要全部申請，不提交申請，不套用虛構中籤率，也不假定買得起或能請假。',{type:'react',id:m.id,response:'tour-plan:multi:all-six'},0,2),
+  ]:[];
+  const tourUpdateChoices=[TOUR_ROSTER_POOL,TOUR_CITY_UPDATE,TOUR_OPENING_REPORT].includes(m.id)?[
+    o('akb-tour-update-read','整理這次巡演更新，保留預定與已報道內容的分別','花2小時讀這篇公告／同期報道。只記錄了解消息；不生成門票、出席、最終全巡演名單或玩家觀演。',{type:'react',id:m.id,response:'tour-check'},0,2),
+  ]:[];
+  const regionalTvChoices=m.id===REGIONAL_TV_FIRST&&!!m.closes&&s.date<=m.closes?[
+    o('akb-regional-tv-check','先核對本地電視台、家中接收情況和翌日安排','花1小時整理一位作者的MBS預告與自己的家庭作息。只記錄核對，不代表家中能收MBS、節目實際播出或當時其他地區可收看。',{type:'react',id:m.id,response:'regional-tv-check'},0,1),
+    o('akb-regional-tv-watch','若家中能收MBS，衡量作息後嘗試留意深夜時段',`${regionalTvScheduleCue(s)}；遊戲花2小時容量，時間設定不是節目時長或健康要求。只有此選擇會記作虛構玩家嘗試留意作者所說的預定節目；不證明實際播出、收訊、看完整集或任何地方可收看。`,{type:'react',id:m.id,response:'regional-tv-watch'},0,2,0,35),
+  ]:[];
+  const regionalTvFollowupChoices=m.id===REGIONAL_TV_FOLLOWUP?[
+    o('akb-regional-tv-followup-read','讀這位觀眾翌晨留下的個人日記','花1小時閱讀一則同期網誌。只記錄你讀到一位作者的個人觀後反應，不把它當全體收視、節目完整播出或成員發言。',{type:'react',id:m.id,response:'regional-tv-followup-read'},0,1),
+  ]:[];
+  const teamBReportChoices=m.id===TEAM_B_FIRST_STAGE?[
+    o('akb-team-b-report-read','讀同期觀演報告，看看新Team B如何登上劇場舞台',`花2小時遊戲容量整理一位觀眾記下的抽選、開演與16個名字；這是單一觀察，不是普遍票務規則。${teamBReportLifeCue(s)}`,{type:'react',id:m.id,response:'team-b-report-read'},0,2),
+  ]:[];
+  const teamBBeijingHeadlineChoices=m.id===TEAM_B_BEIJING_HEADLINE?[
+    o('akb-team-b-beijing-headline-read','讀日刊短訊：Team B赴北京演出','花1小時閱讀活動後報道。16人、中文問候、六曲及約600名觀眾均只按新聞原文歸因；沒有完整16人名單或驗票數。這只代表讀報，不代表你在場。'+teamBBeijingLifeCue(s),{type:'react',id:m.id,response:'team-b-beijing-headline-read'},0,1),
+    o('akb-team-b-beijing-headline-save','先記下「北京Live」，有空再看詳情','花1小時把這則消息留在自己的記憶裡；不預設你事前收到公告、能前往北京或已看過現場。'+teamBBeijingLifeCue(s),{type:'react',id:m.id,response:'team-b-beijing-headline-save'},0,1),
+  ]:[];
+  const teamBBeijingDetailChoices=m.id===TEAM_B_BEIJING_DETAIL?[
+    o('akb-team-b-beijing-detail-read','讀後續報道：整理中文交流和六首曲目','花2小時閱讀livedoor記下的中文自我介紹、觀眾教「チィーパオ」發音及六首歌名。渡辺麻友與平嶋夏海的說法只作媒體歸因的公開演後感想；約600仍是報道數字，沒有核數方法。'+teamBBeijingLifeCue(s),{type:'react',id:m.id,response:'team-b-beijing-detail-read'},0,2),
+  ]:[];
+  const theater1000Choices=m.id===THEATER_1000_REPORT?[
+    o('akb-theater-1000-report-read','細讀一位觀演者的第1000回公演記錄',`花2小時讀同晚發布的現場整理：先看Team A本篇，再看作者記下的五首unit曲與「桜の花びらたち」，以及畢業成員回到舞台的片段。這是一位觀眾的選擇性記錄，不是完整名單或逐字稿；${theaterMilestoneLifeCue(s)}`,{type:'react',id:m.id,response:'theater-1000-report-read'},0,2),
+    o('akb-theater-1000-save','先記住「劇場1000回」，有空再讀細節','花1小時把里程碑留在自己的消息記錄；官方回顧提到的累計到場計算不等於不同訪客人數，也不證明你當晚到過秋葉原。'+theaterMilestoneLifeCue(s),{type:'react',id:m.id,response:'theater-1000-save'},0,1),
+  ]:[];
+  const skeProjectChoices=m.id===SKE_PROJECT_ANNOUNCEMENT?[
+    o('akb-ske-project-read','讀官方公告：名古屋・栄將有SKE48新計畫',`花2小時讀公告；它只說「今秋」名古屋計畫及6月5日記者會安排，尚未證明劇場公演已開始或記者會已舉行。${skeProjectLifeCue(s)}`,{type:'react',id:m.id,response:'ske-project-read'},0,2),
+    o('akb-ske-project-save','先把6月5日記者會日期存起來，等秋季再看進展',`花1小時留下官方公告中的預定日期；不代表你到過SUNSHINE SAKAE、參加媒體活動或知道會上公布甚麼。${skeProjectLifeCue(s)}`,{type:'react',id:m.id,response:'ske-project-save'},0,1),
+  ]:[];
+  const nemousuPreviewChoices=m.id===NEMOUSU_PREVIEW?[
+    o('akb-nemousu-preview-read','讀節目預告，先認識這檔深夜綜藝',`花2小時整理シネマトゥデイ的節目預告。報道刊於6月30日，遊戲翌日才顯示；文章列的是預定時段，不能證明實際播出、你的家庭收訊或個人觀看。${nemousuLifeCue(s)}`,{type:'react',id:m.id,response:'nemousu-preview-read'},0,2),
+    o('akb-nemousu-access-check','只核對夜間作息與家中可能的收視途徑',`花1小時查看翌日課堂、輪班／工作與家庭安排，並確認自己是否已有合法的CS收視途徑。這只記錄查核，不推定訂閱、設備、所在地服務或成功收看。${nemousuLifeCue(s)}`,{type:'react',id:m.id,response:'nemousu-access-check'},0,1),
+  ]:[];
+  const electionCopy:Record<string,{read:string;save:string;detail:string}>={
+    [ELECTION_CAMPAIGN]:{read:'讀投票資格與政見影片安排',save:'先記下總選舉時程，等有空再研究',detail:'公告列出當時的投票資格、劇場盤不附投票權及政見影片安排；投票日期仍以公告中的預定安排呈現。只讀或留線索，不購買CD、不登記服務，也不會自動投票。'},
+    [ELECTION_FIRST]:{read:'讀速報公告，先看見第一張計分板',save:'保存「6月24日速報」這個時間點',detail:'官方Blog確認6月24日分速報已在劇場公布；未轉錄頁面圖片中的排名。閱讀不代表你到場或已投票。'},
+    [ELECTION_INTERIM]:{read:'讀中間結果公告，看看選舉進到哪裡',save:'保存「7月1日中間結果」日期',detail:'本卡只記錄保存來源中的中間結果公告及日期，不列本輪無法重新核對的順位或票數。'},
+    [ELECTION_RESULTS]:{read:'讀開票報道，認識首屆總選的結果規則',save:'保存第一屆開票日與幾個關鍵名次',detail:'閱讀日刊スポーツ同期報道所列最終結果與2009年當次分組規則；這不代表你投票、看直播或參與成員互動。'},
+  };
+  const electionOptions=electionCopy[m.id];
+  const electionChoices=electionOptions?[
+    o('akb-election-read',electionOptions.read,`花2小時讀這則總選消息。${electionOptions.detail}${electionLifeCue(s)}`,{type:'react',id:m.id,response:'election-read'},0,2),
+    o('akb-election-save',electionOptions.save,`花1小時只把日期與標題留作稍後線索；你可以之後再看、略過下一則更新，或完全不跟這場活動。${electionLifeCue(s)}`,{type:'react',id:m.id,response:'election-save'},0,1),
+  ]:[];  const riverCopy:Record<string,{read:string;save:string;detail:string}>={
+    [RIVER_DAILY]:{read:'看《RIVER》發售初日的日榜報道',save:'先把「初日8.8萬」消息存起來',detail:'ORICON稱發售初日銷售8.8萬枚，列在10/20付日榜第1位。這是報道中的單日銷售與日榜結果，不表示你買了CD或已知週間榜結果。'},
+    [RIVER_WEEKLY]:{read:'讀首週首位報道，分清日榜與週榜',save:'保存「AKB48首次單曲週間第1位」',detail:'ORICON報道17.9萬枚初動與11/2付週榜第1位；スポニチ另報10月25日よみうりランド活動及約8,000人估算。這些是不同報道內容，不代表你的購買或出席。'},
+  };
+  const riverOptions=riverCopy[m.id];
+  const riverChoices=riverOptions?[
+    o('akb-river-report-read',riverOptions.read,`花2小時讀這則《RIVER》榜單／活動報道。${riverOptions.detail}${riverLifeCue(s)}`,{type:'react',id:m.id,response:'river-report-read'},0,2),
+    o('akb-river-report-save',riverOptions.save,`花1小時只保存標題與消息日期；不必為了看榜單購買CD、前往活動或繼續追蹤。${riverLifeCue(s)}`,{type:'react',id:m.id,response:'river-report-save'},0,1),
+  ]:[];
+  const riverTourOptions:Record<string,{read:string;save:string}>={
+    [RIVER_TOUR_ROUTE]:{read:'把《RIVER》全國六站排在同一張時間線上',save:'先保存六站日期，稍後再挑想了解的地方'},
+    [RIVER_TOUR_SAPPORO]:{read:'對照札幌場的派券與活動時段',save:'把札幌預定時段留在日程旁'},
+    [RIVER_TOUR_REMAINING]:{read:'比較仙台、名古屋、大阪、福岡四站',save:'保存後四站時間，先不決定是否追下去'},
+  };
+  const riverTourOption=riverTourOptions[m.id];
+  const riverTourChoices=riverTourOption?[
+    o('akb-river-tour-read',riverTourOption.read,`花2小時讀官方預定路線與時段。這只是一段媒體接觸；不建立唱片或參加券、交通、住宿、請假核准、入場、握手或成員實際出演紀錄。${riverTourLifeCue(s)}`,{type:'react',id:m.id,response:'river-tour-read'},0,2),
+    o('akb-river-tour-save',riverTourOption.save,`花1小時只保存站名與公告日期；你可以之後再比較、轉看其他興趣或略過，不必把路線變成出行承諾。${riverTourLifeCue(s)}`,{type:'react',id:m.id,response:'river-tour-save'},0,1),
+  ]:[];
+  const parisExpoChoices=m.id===PARIS_EXPO_REPORT?[
+    o('akb-paris-expo-report-read','讀AKB48在巴黎Japan Expo的同期報道',`花2小時讀日刊スポーツ於2009年7月4日刊出的現場報道摘要。報道以巴黎7月3日為現場日期，稱AKB48演唱10曲，包括《涙サプライズ！》；歡呼與日語回應是記者描述，不代表所有觀眾或居民。文章沒有完整出演名單、單場人數或你的出席紀錄。${parisExpoLifeCue(s)}`,{type:'react',id:m.id,response:'paris-expo-report-read'},0,2),
+    o('akb-paris-expo-report-save','先保存演出日期與報道標題',`花1小時留作日後線索；不安排赴法、買票、請假或到場。即使你當時住在法國，也不推定你在巴黎或接觸到這篇日文報道。${parisExpoLifeCue(s)}`,{type:'react',id:m.id,response:'paris-expo-report-save'},0,1),
+  ]:[];
+  const teamShuffleChoices=m.id===TEAM_SHUFFLE_NOTICE?[
+    o('akb-team-shuffle-read','讀AKB48 Official Blog的staff回顧','花2小時了解2009年組閣發表後的官方staff說法。文章提及數名未具名成員受到衝擊；不把反應派給實名成員，也不當作所有成員同意或粉絲共識。',{type:'react',id:m.id,response:'team-shuffle-read'},0,2),
+    o('akb-team-shuffle-save','只保存「組閣祭り」日期，等新隊伍開演再看','花1小時留下新聞節點；之後可以只看某一隊、讀回顧或略過其他消息，不需承諾追完整個改組。',{type:'react',id:m.id,response:'team-shuffle-save'},0,1),
+  ]:[];
+  const teamKResetChoices=m.id===TEAM_K_RESET?[
+    o('akb-team-k-reset-read','讀一位觀演者的「RESET」初日記錄','花2小時讀2010年3月14日發布的觀演報告。作者分開記錄16位台上演者與四位前座女孩；這是單一作者的記事，不是官方首日完整cast或你的劇場入場證明。',{type:'react',id:m.id,response:'team-k-reset-read'},0,2),
+    o('akb-team-k-reset-save','只記住「RESET」和3月12日初日','花1小時保存公演名與日期；不表示你已看過表演、識齊成員或到過東京。',{type:'react',id:m.id,response:'team-k-reset-save'},0,1),
+  ]:[];
+  const teamBStageChoices=m.id===TEAM_B_THEATER?[
+    o('akb-team-b-stage-read','讀新Team B「シアターの女神」初日報道','花2小時讀日刊スポーツ5月22日的後續報道。報道稱初日為5月21日，並以16人中13人更替描述編成；柏木由紀的目標按新聞轉述，不代替完整官方名冊或其他成員的想法。',{type:'react',id:m.id,response:'team-b-stage-read'},0,2),
+    o('akb-team-b-stage-save','先保存新公演名稱和初日日期','花1小時留下一個日後回看的線索；不推定你熟悉舊隊或新隊的全體成員，也不生成購票或出席。',{type:'react',id:m.id,response:'team-b-stage-save'},0,1),
+  ]:[];
+  const teamAStageChoices=m.id===TEAM_A_MOKUGEKISHA?[
+    o('akb-team-a-stage-read','讀「目撃者」首日報道，看看等待如何落地','花2小時讀日刊スポーツ對7月27日初日的報道。兩度延期及原因按該報說法，原定日期未知；篠田麻里子與前田敦子的公開發言只按報道轉述。',{type:'react',id:m.id,response:'team-a-stage-read'},0,2),
+    o('akb-team-a-stage-save','只存下「目撃者」初日，改日再讀','花1小時留下標題與日期；消息不會替你補成到場，也不要求你比較或支持哪支隊伍。',{type:'react',id:m.id,response:'team-a-stage-save'},0,1),
+  ]:[];
+  const teamOsakaChoices=m.id===TEAM_OSAKA_YOKOYAMA?[
+    o('akb-team-a-osaka-read','讀AKB48官方的大阪現場記錄','花2小時讀2010年8月19日大阪なんばHatch「目撃者」第一場報道。官方文章記錄研究生横山由依代演篠田麻里子；這只是一場有日期的演出，不是升格或長期替補。',{type:'react',id:m.id,response:'team-a-osaka-read'},0,2),
+    o('akb-team-a-osaka-save','先保存「横山由依・研究生代演・大阪」線索','花1小時留下官方報道日期與地點，稍後再看她的其他公開活動；不表示你看過演出或現場。',{type:'react',id:m.id,response:'team-a-osaka-save'},0,1),
+  ]:[];
+  const june2006Choices=m.id===JUNE2006_WEEK?[
+    o('akb-june2006-week-read','讀官方週報，分清UDX現場與電視曝光','花2小時整理6月4日UDX活動與6月9日電視節點。37人及排隊／參加規模按staff blog自述歸因；テレビ朝日檔案只列AKB48，沒有歌曲或完整成員名單。深夜Music Fighter只有預定時段，不能當作實際播出或你收看。',{type:'react',id:m.id,response:'june2006-week-read'},0,2),
+    o('akb-june2006-week-save','保存「UDX之後上電視」時間線，稍後再看','花1小時留下兩個日期和來源；不用到東京、收看電視或追完所有節目。當時的節目接收、你所在地的媒體觸及及現場完整名單均未知。',{type:'react',id:m.id,response:'june2006-week-save'},0,1),
+    o('akb-june2006-oku-detail','多讀一段奥真奈美的公開排練插曲','花1小時看官方staff blog記下的單次排練片段：文中稱Team K成員奥真奈美當時緊張，並記下她在手掌寫字、重覆三次的小動作。只把它當一次公開舞台記錄，不推成固定性格、人設或對粉絲的反應。',{type:'react',id:m.id,response:'june2006-oku-read'},0,1),
+  ]:[];
+  const uemuraChoices=m.id===UEMURA_NOTICE?[
+    o('akb-uemura-full-read','閱讀完整官方公告（含健康／公演安排說明）','花2小時讀AKB48 Official Blog原文摘要。你會看到官方對上村彩子健康狀況與其聲優學習／劇場活動安排的說明；這不是診斷或最後一場演出紀錄，亦不代表你要同意官方的詮釋。',{type:'react',id:m.id,response:'uemura-full-read'},0,2),
+    o('akb-uemura-date-only','只保存6月17日與原文「脱退」，不讀健康細節','花1小時留下成員姓名、公告日及官方用語；原因摘要維持未讀。這不表示她的最後一次公演已知，也不要求你作情緒反應。',{type:'react',id:m.id,response:'uemura-date-only'},0,1),
+    o('akb-uemura-career-only','只留意公開的聲優目標，略過健康說明','花1小時記下她公開追求聲優工作的方向及公告日期；完整原因未讀，不推定她往後的職業結果或私人想法。',{type:'react',id:m.id,response:'uemura-career-read'},0,1),
+  ]:[];
+  const teamKOpeningChoices=m.id===TEAM_K_OPENING_NOTICE?[
+    o('akb-team-k-first-day-read','閱讀初日公告：日期、開門時間與換票條件','花2小時讀官方於7月5日刊出的通知：Team K初日為7月8日，劇場開門時間改為16:00，公告要求持「購入予約券」者於16:00起換取公演門票。預約券如何取得、資格、票量、座位及能否入場均未知；這不是購票或遠征安排。'+teamKOpeningLifeCue(s),{type:'react',id:m.id,response:'team-k-first-day-read'},0,2),
+    o('akb-team-k-first-day-save','只保存7月8日與16:00換票提醒','花1小時把日期、公告時間和「購入予約券」條件留作個人筆記；再對照課堂、輪班或家庭日程。沒有幫你申請、取得預約券、請假或安排交通。'+teamKOpeningLifeCue(s),{type:'react',id:m.id,response:'team-k-first-day-save'},0,1),
+  ]:m.id===TEAM_K_SEATING_NOTE?[
+    o('akb-team-k-seating-read','閱讀初日座席補記：新增椅席與立見區調整','花2小時讀官方同日補記：文章說劇場增加椅席並把立見最前排往後移，將目的表述為希望更多人能坐下，並預期會有正反意見。沒有實際座位數、容量、每個位置視線或普遍觀眾反應。'+teamKOpeningLifeCue(s),{type:'react',id:m.id,response:'team-k-seating-read'},0,2),
+    o('akb-team-k-seating-save','只保存座席改動摘要，暫不判斷效果','花1小時記下官方所述的座席調整與其目標；效果是否改善每個人的觀看體驗仍未知。這是讀取公告，不代表你曾在現場或看見實際座位。'+teamKOpeningLifeCue(s),{type:'react',id:m.id,response:'team-k-seating-save'},0,1),
+  ]:[];
+  const teamKFinaleChoices=m.id===TEAM_K_FINALE?[
+    o('akb-team-k-finale-read','讀一位觀眾的千秋樂記錄','花2小時讀同日觀演記，了解作者記下的票序、柱影視線、演後驚喜，以及他本人對往後觀劇時間與開支的打算。這不是正式入場規則、完整官方名單或你的現場記憶。'+teamKFinaleLifeCue(s),{type:'react',id:m.id,response:'team-k-finale-read'},0,2),
+    o('akb-team-k-finale-save','先記下千秋樂與「追場也要配合生活」','花1小時把日期和一位作者的時間／金錢取捨存作回看線索；不替你決定往後出席頻率，也不表示作者確實照計劃減少觀演。'+teamKFinaleLifeCue(s),{type:'react',id:m.id,response:'team-k-finale-save'},0,1),
+  ]:[];
+  const kagekidanChoices=m.id===KAGEKIDAN_NOTICE?[
+    o('akb-infinity-schedule-read','讀完整份公告，對照兩組各七個預定時段',`花2小時整理官方公布的A組（秋元才加・高橋みなみ）與B組（宮澤佐江・柏木由紀）時段，以及預售／一般發售日和指定席5,500円的歷史標價。這只代表讀到售票資訊，沒有模擬資格、申請、票量、中籤或買票。${kagekidanLifeCue(s)}`,{type:'react',id:m.id,response:'kagekidan-schedule-read'},0,2),
+    o('akb-infinity-save-a','先把A組日期放在自己的比較筆記',`花1小時保存秋元才加・高橋みなみ組的公告日期；再對照課堂、工時與家庭日程。只是個人偏好筆記，不是申請或觀演承諾。${kagekidanLifeCue(s)}`,{type:'react',id:m.id,response:'kagekidan-schedule-save-a'},0,1),
+    o('akb-infinity-save-b','先把B組日期放在自己的比較筆記',`花1小時保存宮澤佐江・柏木由紀組的公告日期；若之後有空，仍可與另一組時段比較。這不代表購票、成行或放棄其他喜好。${kagekidanLifeCue(s)}`,{type:'react',id:m.id,response:'kagekidan-schedule-save-b'},0,1),
+    o('akb-infinity-calendar-compare','暫不選組，先比較日場、晚場與生活日程',`花2小時並列14個公告時段，看哪些日子可能撞上上課、輪班、工作或照顧責任。指定席5,500円是當年官方公告標價，不會扣成本；交通、住宿、售票資格與票量仍未計算。${kagekidanLifeCue(s)}`,{type:'react',id:m.id,response:'kagekidan-schedule-compare'},0,2),
+  ]:m.id===KAGEKIDAN_PRESS?[
+    o('akb-infinity-pia-read','讀Ticket Pia的公開彩排與記者會報道','花2小時讀10月30日20:00 JST刊出的報道：文中記載前一日公開ゲネプロ與記者會，列出四位主角及広井王子，並稱作品以劇場公演曲目重構；報道說共14場，沒有逐場實演表或每場完整名單。你之前存過的日期仍只是一份日程筆記。',{type:'react',id:m.id,response:'kagekidan-pia-read'},0,2),
+    o('akb-infinity-pia-save','只保存開演前報道的日期與標題','花1小時保存媒體線索；公開彩排報道不是你的入場或觀看紀錄，也不替未知的票務結果補答案。',{type:'react',id:m.id,response:'kagekidan-pia-save'},0,1),
+  ]:m.id===KAGEKIDAN_DIARY?[
+    o('akb-infinity-diary-read','讀一位觀眾的11月7日觀劇日記','花2小時讀一則個人記述。作者自述看了宮澤佐江・柏木由紀組當日下午的最後一場，並稱首次到シアターGロッソ；這只代表該作者，評論不等於粉絲共識，亦非你的觀演證明。',{type:'react',id:m.id,response:'kagekidan-diary-read'},0,2),
+    o('akb-infinity-diary-save','保存「一位觀眾的Gロッソ日記」','花1小時留下一個回看線索；沒有先讀官方公告也可讀這篇，也可以直接略過。',{type:'react',id:m.id,response:'kagekidan-diary-save'},0,1),
+  ]:[];
+  const budokanChoices=m.id===BUDOKAN_FIRST?[
+    o('akb-budokan-report-read','讀スポニチ的武道館首日報道','花2小時讀單篇同期報道；約1萬人、74人及30多曲均只按該報口徑記錄，不當作審計數、完整出演表或你的現場記憶。',{type:'react',id:m.id,response:'budokan-first-read'},0,2),
+    o('akb-budokan-report-save','保存「AKB48初武道館」這個新聞節點','花1小時留下事件日期與標題；不生成購票、赴東京或到場。',{type:'react',id:m.id,response:'budokan-first-save'},0,1),
+  ]:m.id===BUDOKAN_BROADCAST?[
+    o('akb-budokan-wowow-read','讀WOWOW的獨家播送公告','花2小時閱讀播送方對8月23日公演的回顧及10月31日20:00 JST預定播送時間。這只代表接觸公告，未證節目如期播出或你能收看。',{type:'react',id:m.id,response:'budokan-wowow-read'},0,2),
+    o('akb-budokan-wowow-calendar','先比較10月31日晚間班表、課堂與家中服務設備','花2小時作個人日程核對；只保存「可再查」或「時間不合」的玩家安排，不模擬訂閱、收訊或收看。',{type:'react',id:m.id,response:'budokan-wowow-calendar'},0,2),
+    o('akb-budokan-wowow-save','只保存10月31日20:00的公告檔期','花1小時留日期標題，之後仍可略過或再核對家庭作息；不記實際播送或觀看。',{type:'react',id:m.id,response:'budokan-wowow-save'},0,1),
+  ]:[];
+  const nemousuDvdChoices=m.id===NEMOUSU_DVD_REPORT?[
+    o('akb-nemousu-dvd-read','讀DVD報道：原來首季已收錄全12話',`花2小時讀RBB TODAY於3月13日刊出的DVD報道。它報告DVD當日發售並收錄已播出的全12話；不代表你買到、借到、播放成功或看完整季。${nemousuLifeCue(s)}`,{type:'react',id:m.id,response:'nemousu-dvd-read'},0,2),
+    o('akb-nemousu-dvd-save','先記下「ネ申テレビ DVD／全12話」',`花1小時留下稍後查閱的標題，不作購買或借閱。去年讀過的播出預告不等於當時看過節目；現在也可以只留一個線索或完全略過。${nemousuLifeCue(s)}`,{type:'react',id:m.id,response:'nemousu-dvd-save'},0,1),
+  ]:[];
+  const chocoloveAnnouncementChoices=m.id===CHOCOLOVE_ANNOUNCEMENT?[
+    o('akb-chocolove-follow','先把三人新單位和動畫主題曲記入追看清單','花2小時了解官方公布的單位成員、歌曲與預定發行日。只記錄玩家想繼續留意，不代表購買、赴大阪或已聽過歌曲。',{type:'react',id:m.id,response:'chocolove-follow'},0,2),
+    o('akb-chocolove-defer','先記下6月6日，等歌曲推出再決定','花1小時把預定發售日留在自己的日程旁；屆時仍可免費略過或再查播放條件。日期提醒是遊戲設計，沒有替你買CD或預留入場券。',{type:'react',id:m.id,response:'chocolove-defer'},0,1),
+  ]:[];
+  const chocoloveReportChoices=m.id===CHOCOLOVE_OSAKA_REPORT?[
+    o('akb-chocolove-report-read','讀一位觀演者記下的最終場與Chocolove演出','花2小時閱讀單一作者的4月1日記述，分清主場落幕與其後的單位介紹／演唱；報告不是完整觀眾調查，也不是你的現場記憶。',{type:'react',id:m.id,response:'chocolove-report-read'},0,2),
+  ]:[];
+  const chocoloveStreamChoices=m.id===CHOCOLOVE_STREAM&&(!m.closes||s.date<=m.closes)?[
+    o('akb-chocolove-stream-check','核對免費串流報道與自己所在地、設備和時間','花1小時整理RBB TODAY提到的Yahoo!動画期限、播放器與網路條件。只記錄查詢，不推定你的區域能開啟服務或設備相容。',{type:'react',id:m.id,response:'chocolove-stream-check'},0,1),
+    o('akb-chocolove-stream-attempt','若家中網路與設備合適，試著開啟歌曲串流',`${chocoloveLifeCue(s,'stream')}花2小時遊戲容量嘗試，不扣生活費；只記錄一次虛構嘗試，不寫成播放成功或完整收聽。`,{type:'react',id:m.id,response:'chocolove-stream-attempt'},0,2),
+  ]:[];
+  const womenOnlyNoticeChoices=m.id===WOMEN_ONLY_NOTICE?[
+    o('akb-women-only-check','先核對女性限定條件、截止時間與自己的東京行程','花1小時整理官方電郵報名、5月27日截止和工作／課堂／家庭安排。詳細身份審核政策、票價與抽選率都未知；只記錄核對，不表示符合資格或已申請。',{type:'react',id:m.id,response:'women-only-check'},0,1),
+    ...(s.date<=m.closes!?[o('akb-women-only-apply','若當年條件適用且你願意，模擬寄出一封申請',`花1小時處理遊戲內申請。其後抽樣使用本作${Math.round(WOMEN_ONLY_GAME_SELECTION_CHANCE*100)}%的劇場參數；這只是一個GAME_ASSUMPTION，並非官方中籤率。官方沒有公布名額、申請總數或個人結果。${womenOnlyLifeCue(s)}`,{type:'react',id:m.id,response:'women-only-apply'},0,1)]:[]),
+    o('akb-women-only-defer','只記住6月3日這件事，等翌日報道再了解','不假設你有申請資格、能赴東京或已知道公告；官方6月4日後記與媒體報道仍可成為另一條接觸路線。',{type:'react',id:m.id,response:'women-only-defer'},0,1),
+  ]:[];
+  const womenOutcomeNow=womenOnlyOutcome(s);
+  const womenOnlyResultChoices=m.id===WOMEN_ONLY_RESULT?[
+    ...(womenOutcomeNow==='women-only-result-selected'?[o('akb-women-only-result-plan','抽中模擬名額：衡量東京交通、班表與同行安排',`花2小時規劃，不扣實際旅行費或票價；官方票價未知。${womenOnlyLifeCue(s)}先作比較，不等於假期獲批或已買票。`,{type:'react',id:m.id,response:'women-only-result-plan'},0,2)]:[]),
+    ...(womenOutcomeNow==='women-only-result-not-selected'?[o('akb-women-only-contingency-check','未中模擬名額：讀候補號與咖啡廳螢幕安排','花1小時核對6月3日現場替代方案。取消量、實際候補成功率與咖啡區個別觀演結果未知；只記錄閱讀，不生成入場。',{type:'react',id:m.id,response:'women-only-contingency-check'},0,1)]:[]),
+  ]:[];
+  const womenTrip=womenOnlyTrip(s);
+  const womenOnlyPerformanceChoices=m.id===WOMEN_ONLY_PERFORMANCE&&s.date<=m.date?[
+    ...(womenOutcomeNow==='women-only-result-selected'?[o('akb-women-only-attend','用模擬當選名額衡量並前往劇場','只有玩家選擇這條虛構現場路線才會留下出席記憶。票價未知，本作以3個遊戲生活單位作抽象門票、再按所在地扣交通／時間／空檔；它不是2007年日圓票價，也不證明獲批休假。未成年者需自行按家庭同行情況判斷。',{type:'react',id:m.id,response:'women-only-attend'},AKB_RULES.theaterTicket+womenTrip.travel,womenTrip.hours,womenTrip.leave,55)]:[]),
+    ...(womenOutcomeNow!=='women-only-result-selected'?[o('akb-women-only-standby','若條件適用且趕得上，試領取消候補整理券','按來源先預留交通、時間和空檔；只記錄候補嘗試，不擲造取消率、售票成功或入場。若未有票，官方曾列咖啡區螢幕作替代方案。',{type:'react',id:m.id,response:'women-only-standby'},womenTrip.travel,womenTrip.hours,womenTrip.leave,45)]:[]),
+    ...(womenOutcomeNow!=='women-only-result-selected'?[o('akb-women-only-cafe','若符合當日條件並能到場，改看咖啡區螢幕','官方事前通知列出未獲選者可看螢幕；票價及咖啡區收費資料不明，本作不扣現金，只計抽象交通、時間與空檔。這條路線不等於進入劇場觀眾席。',{type:'react',id:m.id,response:'women-only-cafe'},womenTrip.travel,womenTrip.hours,womenTrip.leave,45)]:[]),
+    o('akb-women-only-decline','留在原本生活；不把錯過當成退坑','不扣金錢、時間或興趣；本作不會把無申請／不適用／未能前往寫成玩家的失敗。',{type:'react',id:m.id,response:'women-only-decline'}),
+  ]:[];
+  const womenOnlyAfterChoices=m.id===WOMEN_ONLY_AFTERMATH?[
+    o('akb-women-only-recap-read','讀6月4日官方後記，看看當日觀眾與後續安排','花2小時了解螢光棒／mix準備、問卷提及的觀劇經驗，以及本月Team B女性限定公演仍待公布的安排；問卷分母未載，不把轉述推成所有女性粉絲的樣貌。',{type:'react',id:m.id,response:'women-only-recap-read'},0,2),
+    o('akb-women-only-sl-check','先核對Second Life帳戶、家用電腦與圖像效能','花1小時查官方後記列出的Chocolove House入口。當年註冊與程式下載寫為免費，但實際連線、所在地支援和設備成功未知；只記錄核對。',{type:'react',id:m.id,response:'women-only-sl-check'},0,1),
+    o('akb-women-only-sl-attempt','若當時設備和網路容許，試著進入Chocolove House','花2小時遊戲容量作虛構嘗試；官方後記提醒圖像效能可能令程式無法啟動。只記錄嘗試，不宣稱已登入、看到演出影片或與成員聊天。',{type:'react',id:m.id,response:'women-only-sl-attempt'},0,2),
+  ]:[];
+  const womenOnlyMediaChoices=m.id===WOMEN_ONLY_MEDIA?[ 
+    o('akb-women-only-media-read','讀BARKS的現場報道，看看第二次安可演了甚麼','花2小時閱讀媒體對三位Chocolove成員、兩首歌曲與訪問的記述。「約300人」是報道約數，沒有計數方法；刊登日也未確認。',{type:'react',id:m.id,response:'women-only-media-read'},0,2),
+  ]:[];
+  const seifukuChoices=m.id===SEIFUKU_SHIBUYA_REPORT?[
+    o('akb-seifuku-report-read','讀ORICON翌日報道：14人由秋葉原到澀谷',`花2小時閱讀發售日的街頭表演報告、MV大螢幕宣傳與前田敦子的公開回應。報道沒有列14人全名或觀眾數；${seifukuLifeCue(s)}`,{type:'react',id:m.id,response:'seifuku-report-read'},0,2),
+    o('akb-seifuku-release-check','看看Sony目錄中的曲目與限定版資訊','花1小時整理發售日期、曲目以及官方目錄列出的初回生產限定盤資訊；頁面列舊定價為1,500円加稅，這不是本作遊戲價格，也不代表你買過。',{type:'react',id:m.id,response:'seifuku-release-check'},0,1),
+  ]:[];
+  return pending(s,'akb_news',m.title,newsText,[
+    ...focusChoices,
+    ...fullRosterChoice,
+    ...streamChoices,
+    ...nambaChoices,
+      ...makuhariChoices,
+    ...okinawaChoices,
+    ...akbingoChoices,
+    ...kfcFanVideoChoices,
+    ...team8Choices,
+    ...tourAnnouncementChoices,
+    ...tourUpdateChoices,
+    ...regionalTvChoices,
+    ...regionalTvFollowupChoices,
+    ...teamBReportChoices,
+    ...teamBBeijingHeadlineChoices,
+    ...teamBBeijingDetailChoices,
+    ...theater1000Choices,
+    ...skeProjectChoices,
+    ...nemousuPreviewChoices,
+    ...electionChoices,
+    ...riverChoices,
+    ...riverTourChoices,
+    ...parisExpoChoices,
+    ...teamShuffleChoices,
+    ...teamKResetChoices,
+    ...teamBStageChoices,
+    ...teamAStageChoices,
+    ...teamOsakaChoices,
+    ...june2006Choices,
+    ...uemuraChoices,
+    ...teamKOpeningChoices,
+    ...teamKFinaleChoices,
+    ...kagekidanChoices,...budokanChoices,
+    ...nemousuDvdChoices,
+    ...chocoloveAnnouncementChoices,
+    ...chocoloveReportChoices,
+    ...chocoloveStreamChoices,
+    ...womenOnlyNoticeChoices,
+    ...womenOnlyResultChoices,
+    ...womenOnlyPerformanceChoices,
+    ...womenOnlyAfterChoices,
+    ...womenOnlyMediaChoices,
+    ...seifukuChoices,
+    o('akb-note',m.id===UEMURA_NOTICE?'只記公告日期與「脱退」用語，不展開健康說明':'先記下標題，日後有空再留意',m.id===UEMURA_NOTICE?'不花生活費或本月時間；只留公告日期及原文用語，不記健康細節或現場經歷。':'不花生活費或本月時間；只留下一點標題記憶，熟悉感少量增加。這不代表已細讀報道或參加活動。',{type:'react',id:m.id,response:'note'}),
+    ...(['akb-2013-kfc-staff-dance','akb-2013-kfc-fan-version-global-submissions'].includes(m.id)?[o('akb-dance',m.id==='akb-2013-kfc-fan-version-global-submissions'?'按自己的步調練幾個舞步；不必錄影或投稿':age(s)<18?'和同學試跳一段；也可以只練幾個動作':'和朋友、家人或同事試跳一段；也可以只練幾個動作',`${kfcFanLifeCue}；花2小時及一些體力，不花遊戲生活費；練習計入運動技能。可以只留在私人記憶，不代表上傳影片或有人看見。`,{type:'react',id:m.id,response:'dance'},0,2,0,30,'movement')]:[]),
+      o('akb-listen',m.id===UEMURA_NOTICE?'只讀公告日期與聲優目標，保留健康細節不展開':m.id==='akb-2016-makuhari-national-handshake-event'?'讀完整份公告，了解場次與會場企劃':m.id==='akb-2017-okinawa-election-cancellation-notice'?'讀官方取消公告，等翌日開票消息':m.id==='akb-2019-akbingo-finale'?'翌日只讀日本テレビ公開的最終回概要，不熬夜':m.kind==='election'?'讀讀公開發言與結果':roster?'了解這份公表名單，暫時不選單一成員':m.memberIds?'先認識這份成員名單，暫時不選單一成員':'花一點時間了解這段消息',m.id==='akb-2016-makuhari-national-handshake-event'?'花2小時閱讀公告，分清已公布的票券條件、預定時程與可能變動的企劃；不檢查個人是否持券，也不代表你打算到場。':m.id==='akb-2017-okinawa-election-cancellation-notice'?'花2小時整理取消原因、已公布的退款範圍及仍在協調的劇場觀看安排；此選項只讀公開消息，不表示你持票或有旅行計劃。':m.id==='akb-2019-akbingo-finale'?'用2小時閱讀公開節目概要及節目沿革；這是讀文字資料，不代表看過整集影片。':m.id===UEMURA_NOTICE?'花2小時只整理日期、原文用語與公開職涯目標；健康相關全文只有在你另選完整公告時才呈現。':'留下這次接觸記憶；熟悉感可以慢慢累積，不會直接替你決定入坑。',{type:'react',id:m.id,response:'listen'},0,2),
+    ...(m.kind==='release'?[o('akb-buy','買一張CD留作自己的紀念','6生活單位是遊戲售價；只記普通收藏，不保證附活動券。興趣增加與免費了解相同。',{type:'react',id:m.id,response:'buy'},6,1)]:[]),
+    ...(m.mode==='plan'&&age(s)>=18&&s.date.slice(0,7)<m.date.slice(0,7)?[o('akb-plan','看看現場規劃與申請取捨','先看可去幾場及遊戲機率；不即時扣旅費或保證請假。',{type:'react',id:m.id,response:'plan'})]:[]),
+    o('akb-ignore','這次先不深入','史實照常發生，你仍有自己的生活和其他興趣。',{type:'react',id:m.id,response:'ignore'}),
+  ],[`事件／發售日期 ${m.date}；遊戲情境解鎖日 ${m.available}`,`來源所證公告／最早公開日 ${m.publiclyKnownFrom??'尚未核實；情境解鎖日不代表來源公布日'}`,m.quote?'同期報道的公開發言；中文為譯意':'個人相遇渠道為虛構，並非當地普及率',`個人接觸抽樣 ${m.exposureChance===undefined?'未另設比例':`${(m.exposureChance*100).toFixed(0)}%`}；遊戲權重，不是收視率或歷史粉絲比例`,`玩家於 ${s.date} 得知；不代表曾在現場`,...(m.memberIds&&s.fan.interest<AKB_RULES.memberSuggestionThreshold?[`成員隨機提示門檻 ${AKB_RULES.memberSuggestionThreshold}；目前熟悉度尚未到達，可先認識整屆或略過`]:[])],{moment:m.id});
+}
+function offer(s:State,d:DrawRecord):Pending {
+  const reserveChoices:Choice[]=d.wonDates?.length?d.wonDates.map((eventDate,index)=>o(`akb-reserve:${index+1}`,`保留 ${sessionLabel(d.pool,eventDate)} · 票費 ${d.pool.ticket}`,`只保留這個中籤場次；活動月再檢查旅費、工時、空檔與體力。這是遊戲票務，不代表實際官方入場資格。`,{type:'reserve',eventDate},d.pool.ticket)):[o('akb-reserve',`保留一場 · 先付票費 ${d.pool.ticket}`,`活動月 ${d.pool.eventMonth} 再檢查旅費、時間和空檔。這是遊戲票務，放棄行程不退已付票費；不等於真實官方券。`,{type:'reserve'},d.pool.ticket)];
+  return pending(s,'akb_offer',!d.count?'安排改變：這次沒有送出申請':d.wins?'抽選結果：有一個可以考慮的名額':'抽選結果：這一輪未中籤',
+    !d.count?'等待開放期間，班表、交通或體力已不容許這段行程。整理時間不退，沒有收票費，喜愛仍然保留。':d.wins?`申請${d.count}場，有${d.wins}場中籤${d.wonDates?.length?`：${d.wonDates.map(date=>sessionLabel(d.pool,date)).join('、')}`:''}。只保留一場行程；也可以放下，生活不必圍著這次結果走。`:'申請已花掉的時間不會退回；沒有收票費，也不會扣掉興趣或保證下一輪更易中。',[
+      ...(d.wins?reserveChoices:[]),
+      o('akb-result-home','把這份期待留在日常','先讀相關公開資料，保持關注；沒有新增親歷現場的紀錄。',{type:'home'}),
+      o('akb-decline',d.wins?'今次不保留名額':'接受結果，繼續生活','不補抽、不扣粉絲身份，之後再遇別的機會。',{type:'decline'}),
+    ],[`遊戲抽選，非官方中籤率／購票系統`,`申請 ${d.count} 場；至少一中事前機率 ${chanceLabel(d.pool.chance,d.count)}`],{pool:d.pool});
+}
+function attendance(s:State,b:Booking):Pending {
+  return pending(s,'akb_attendance',`${b.pool.title}${b.eventDate?`：${dateLabel(b.eventDate)}`:'：到了活動月'}`,
+    `${b.eventDate?`你選中的場次是${dateLabel(b.eventDate)}。`:'此前保留的機會來到眼前。'}按活動所在月份的生活容量結算行程；月度空檔仍只是請假代理，未模擬逐日批准。若安排已變，可以錯過而保留喜愛。`,[
+      o('akb-attend','按目前安排前往','扣這段旅費／時間／空檔，留下虛構玩家的現場記憶。世界史實與成員人生不會被改寫。',{type:'attend'},b.pool.travel,b.pool.hours,b.pool.leave,55),
+      o('akb-miss','這次放下行程，留在日常','不再花旅費；已付的遊戲票費不退。錯過不等於退坑，之後可以再規劃。',{type:'skip'}),
+    ],[`已付票費 ${b.paid}，不能重複扣`,`月度結算，非逐日請假／官方票務資格認證`],{pool:b.pool});
+}
+function memoryEcho(s:State,echo:FanMemory):Pending {
+  echo.echoed=true;const m=akbMoment(echo.id)!;
+  const focusedNames=(s.akb!.memberFocus??[]).filter(item=>item.moments.includes(echo.id)).map(item=>akbMember(item.memberId)?.nameJa??item.memberId).join('、');
+  if(echo.response==='member_focus')for(const memory of s.akb!.memories)if(memory.id===echo.id&&memory.response==='member_focus')memory.echoed=true;
+  const streamSession=echo.response.startsWith('stream-single:')?AKB_CONCERT_SCHEDULE_OVERRIDES['budokan-20']?.sessions.find(session=>session.dateTime===echo.response.slice('stream-single:'.length))?.label:null;
+  const streamMemoryText=echo.response==='stream-pass'?`你在${echo.observed}選擇購買六場配信通行券。這份回憶記錄的是當時的預算與觀看安排；購票不等於看完任何一場或Watch Party。`:streamSession?`你在${echo.observed}為「${streamSession}」選擇單場配信券。這份回憶記錄購票選擇，不證明你實際觀看或平台在所在地可用。`:null;
+  const team8EchoMatch=echo.response.match(/^team8-route-(check|plan):(kumamoto|tokushima|shizuoka|nagano)$/);
+  const team8EchoRoute=team8EchoMatch?TEAM8_ROUTES.find(route=>route.slug===team8EchoMatch[2]):undefined;
+  const team8MemoryText=team8EchoMatch&&team8EchoRoute?(team8EchoMatch[1]==='plan'?`你在${echo.observed}曾把${team8EchoRoute.prefecture}週末暫存為可能行程。後來再看，記得的是當時怎樣在工作、課堂或家庭日程中找空位；這不等於請假成功、實際旅行或到場。`:`你在${echo.observed}整理過${team8EchoRoute.prefecture}活動公告與自己的生活安排。這段回憶只記錄查詢，不證明交通、出席或最終出演情況。`):null;
+  const tourEchoMatch=echo.response.match(/^tour-plan:(single|multi)(?::(.+))?$/);
+  const tourMemoryText=echo.response==='tour-check'?`你在${echo.observed}整理過「${m.title}」的巡演資料；這段記憶只代表閱讀，不表示有柱の会會員資格、申請或到場。`:tourEchoMatch?`你在${echo.observed}把「${tourPlanLabel(echo.response)}」放進日程比較筆記。回想起來，那是一次按工作、課堂、家庭與地域交通作的私人考量；它不代表已提交FC申請、抽中、請假或實際觀演。`:null;
+  const regionalTvMemoryText=echo.id===REGIONAL_TV_FIRST&&echo.response==='regional-tv-check'?`你在${echo.observed}核對過MBS預定節目、家中接收和日常安排。這份回憶只記錄查詢，Sony保存的時段表原始公開日期不明，也不證明節目實播或你當晚看過。`:echo.id===REGIONAL_TV_FIRST&&echo.response==='regional-tv-watch'?`你在${echo.observed}曾嘗試留意MBS預定時段。這段私人回憶不證明節目實際播出、訊號接收、完整收看或由此成為粉絲。`:echo.id===REGIONAL_TV_FOLLOWUP&&echo.response==='regional-tv-followup-read'?`你在${echo.observed}讀到同一作者翌晨談及夏まゆみ先生的個人反應。那是作者的日記，不是你自己的收看證明、普遍粉絲印象或AKB48成員發言。`:null;
+  const teamBReportMemoryText=echo.id===TEAM_B_FIRST_STAGE&&echo.response==='team-b-report-read'?`你在${echo.observed}讀過一位觀眾的Team B舞台報告，記得官方「ステージデビュー」與目擊者「ゲネプロ」的用詞差異。這是讀報經歷，不代表你本人曾到劇場、抽中或看過演出。`:null;
+  const teamBBeijingMemoryText=echo.id===TEAM_B_BEIJING_HEADLINE&&echo.response==='team-b-beijing-headline-read'?`你在${echo.observed}讀到日刊スポーツ的北京Live短訊。回想起來，當時記得Team B以中文問候並演唱六曲；「600名當地粉絲」是報道數字，沒有驗票核數，也不代表你曾到場。`:echo.id===TEAM_B_BEIJING_HEADLINE&&echo.response==='team-b-beijing-headline-save'?`你在${echo.observed}只把「Team B北京Live」記入自己的消息清單，沒有即時追完整報道。那是當時生活節奏下的一個小選擇，不表示你曾赴北京或已成為粉絲。`:echo.id===TEAM_B_BEIJING_DETAIL&&echo.response==='team-b-beijing-detail-read'?`你在${echo.observed}讀過livedoor的後續現場報道；後來仍記得「チィーパオ」的中文交流和那串六首歌名。文中成員感想是媒體記錄的公開演後說法，不是私人回應或你的現場記憶。`:null;
+  const theater1000MemoryText=echo.id===THEATER_1000_REPORT&&echo.response==='theater-1000-report-read'?`你在${echo.observed}讀過一位觀演者對AKB48劇場第1000回公演的整理。後來記得的不只是「1000回」這個數字，還有Team A本篇之後接上的unit曲與「桜の花びらたち」。文章不是完整名單或官方逐字稿；讀報亦不表示你當晚到過劇場。`:echo.id===THEATER_1000_REPORT&&echo.response==='theater-1000-save'?`你在${echo.observed}只把「劇場1000回」留在消息記錄，沒有即時細讀。數年後回望，官方回顧的累計到場計算仍不等於獨立訪客數，而你的記憶只代表曾留意這個里程碑。`:null;
+  const skeProjectMemoryText=echo.id===SKE_PROJECT_ANNOUNCEMENT&&echo.response==='ske-project-read'?`你在${echo.observed}讀過株式会社AKS及SKE48運営事務局署名的5月30日名古屋計畫公告；當時寫的是「今秋」及一場預定記者會。這段回憶只記錄你讀過計畫，不代表你知道後續內容、認識成員或親身參與。`:echo.id===SKE_PROJECT_ANNOUNCEMENT&&echo.response==='ske-project-save'?`你在${echo.observed}把公告列出的6月5日記者會日期存起來，等秋天再看計畫進度。保存提醒不是出席記錄，也不代表記者會必定按公告如期舉行。`:null;
+  const nemousuMemoryText=echo.id===NEMOUSU_PREVIEW&&echo.response==='nemousu-preview-read'?`你在${echo.observed}讀過《AKB48 ネ申テレビ》的節目預告。後來回想，當年看到的是節目與預定時段的介紹，不是實際收視或完整首集的證明。`:echo.id===NEMOUSU_PREVIEW&&echo.response==='nemousu-access-check'?`你在${echo.observed}核對過深夜時段、家中可能的CS途徑與翌日安排。這段記憶只代表查核，不表示當時有訂閱、可以收看或真的熬夜觀看。`:echo.id===NEMOUSU_DVD_REPORT&&echo.response==='nemousu-dvd-read'?`你在${echo.observed}讀到RBB TODAY所報《ネ申テレビ》全12話DVD發售消息。這段記憶不證明購買、借閱、播放成功或看完，也不替2008年預定首播時段補作逐集實播紀錄。`:echo.id===NEMOUSU_DVD_REPORT&&echo.response==='nemousu-dvd-save'?`你在${echo.observed}把「DVD／全12話」留作日後線索，沒有安排購買或播放。後來記得的是自己保留了這個入口，並非已看過節目。`:null;
+  const chocoloveMemoryText=echo.id===CHOCOLOVE_ANNOUNCEMENT&&echo.response==='chocolove-follow'?`你在${echo.observed}把Chocolove from AKB48的新企劃放進追看清單。回望時，記得的是自己決定多了解一條新路線；這不代表購買、赴大阪或成員知道你的存在。`:echo.id===CHOCOLOVE_ANNOUNCEMENT&&echo.response==='chocolove-defer'?`你在${echo.observed}先記下「明日は明日の君が生まれる」預定發行日，等歌曲推出才決定要不要深入。這段記憶不表示你買過CD或成功收聽。`:echo.id===CHOCOLOVE_OSAKA_REPORT&&echo.response==='chocolove-report-read'?`你在${echo.observed}讀過一位作者的4月1日大阪觀演記錄；文章稱主場於約18:35結束，其後記下Chocolove介紹與演唱，到約18:44結束。這是單一作者的描述，不是你的現場經歷或全體觀眾反應。`:echo.id===CHOCOLOVE_STREAM&&echo.response==='chocolove-stream-check'?`你在${echo.observed}查過Yahoo!動画免費串流報道與自己的設備／地區條件。這只記錄查詢，不證明當地服務可用、播放成功或看完整曲。`:echo.id===CHOCOLOVE_STREAM&&echo.response==='chocolove-stream-attempt'?`你在${echo.observed}按自己的網路與設備條件嘗試開啟歌曲串流。這份記憶記錄的是嘗試，不推定成功播放、完整收聽或任何付費。`:null;
+  const kagekidanMemoryText=KAGEKIDAN_MOMENTS.includes(echo.id as typeof KAGEKIDAN_MOMENTS[number])&&KAGEKIDAN_RESPONSES.has(echo.response)?echo.response==='kagekidan-schedule-save-a'?`你在${echo.observed}偏好把A組日期留下；回望時，記得的是當年怎樣把舞台興趣放進課業、工時與家庭的空檔。這不表示你申請、買票或看過演出。`:echo.response==='kagekidan-schedule-save-b'?`你在${echo.observed}偏好把B組日期留下；這是一個私人日程選擇，不是購票、請假或入場紀錄。`:echo.response.startsWith('kagekidan-schedule')?`你在${echo.observed}整理過十四個預定時段與自己的生活日程。後來讀到開演前報道或觀眾日記時，仍能分清公告計劃與你自己的實際經歷。`:echo.response==='kagekidan-pia-read'?`你在${echo.observed}讀過Ticket Pia的公開彩排報道；記得作品如何重用劇場曲目，不代表自己看過彩排或任何一場。`:`你在${echo.observed}保存過一則觀演消息。那位作者的千秋樂經歷與感受，仍屬作者個人，沒有成為你的現場記憶。`:null;
+  const budokanMemoryText=BUDOKAN_MOMENTS.includes(echo.id as typeof BUDOKAN_MOMENTS[number])&&BUDOKAN_RESPONSES.has(echo.response)?echo.id===BUDOKAN_FIRST?`你在${echo.observed}讀過或保存過スポニチ的初武道館消息；它仍是一則新聞記憶，不是赴東京或入場紀錄。`:`你在${echo.observed}讀過、保存或核對過WOWOW預定檔期；後來回望的是自己的班表與家庭日程選擇，不是已收看節目的證明。`:null;
+  const memoryText=echo.response==='local-attend'?`你在${echo.observed}按當時生活空檔到なんば店試了歌詞小測。這是虛構玩家的地方回憶；官方公告沒有證明你的答題結果或有否領取贈品。`:echo.response==='local-check'?`你在${echo.observed}花時間核對幕張活動的券種和生活安排。這份回憶只記錄你的查詢，沒有證明你已有活動券、獲批假期或實際到場。`:echo.response==='local-plan'?`你在${echo.observed}替幕張行程預留交通、時間和空檔。這是遊戲中的計劃，不證明活動實際照公告舉行、你取得活動券或真的出發。`:echo.response==='broadcast-check'&&echo.id==='akb-2019-akbingo-finale'?`你在${echo.observed}核對《AKBINGO!》最終回的地方播出、官方服務與班表。記憶只代表整理過資訊，不表示已持會員、最終回上架、所在地可用或已觀看。`:echo.response==='broadcast-watch'&&echo.id==='akb-2019-akbingo-finale'?`你在${echo.observed}選擇按當時可用的合法途徑收看《AKBINGO!》最終回。這是虛構玩家自己的觀看記憶；不推定所有地域都有訊號或服務，也不代表每位粉絲都看過。`:echo.response==='fan-video-watch'&&echo.id==='akb-2013-kfc-fan-version-global-submissions'?`你在${echo.observed}按所在地當時可用的途徑看了「恋するフォーチュンクッキー FAN Ver.」。這只記錄自己的觀看選擇，不代表你參與製作或來源所報14個國家的其中之一。`:echo.response==='fan-video-share'&&echo.id==='akb-2013-kfc-fan-version-global-submissions'?`你在${echo.observed}把「恋するフォーチュンクッキー FAN Ver.」官方連結分享給身邊的人。這段回憶記錄你的選擇，不推定對方看過、回覆或認識任何真實參與者。`:echo.response==='member_focus'?`你在${echo.observed}從「${m.title}」中記下想多了解${focusedNames||'一位成員'}。這是你當時的興趣，不表示成員知道你的存在；現在可以留下一段回憶，也可以略過，讓生活繼續。`:echo.response==='attend'?`你在${echo.observed}按當時安排看了「${m.title}」。當年的工作班表與生活餘裕，成為這段回憶的一部分；這不表示成員知道你的存在。`:echo.response==='missed'?`你曾為「${m.title}」預留過期待，最後沒有成行。當時的生活安排由你自己承擔；錯過一晚不等於否定喜歡，如今也可以有新的步調。`:echo.response==='buy'?`你在${echo.observed}買下一張CD留作自己的紀念。如今工作、家人和生活可能已不同，收藏可以只是你人生的一小段。`:echo.response==='dance'?`你在${echo.observed}和身邊的人試跳了一段。後來再想起時，可能記得的是一起練習的午後，不是影片有沒有被看見。`:echo.response==='note'?`你在${echo.observed}只記下「${m.title}」這個標題，當時沒有花時間細讀。現在可以重新留意，也可以讓它繼續只是人生掠過的一則消息。`:`你在${echo.observed}花時間了解這段消息。如今工作、家人和生活可能已不同；同一份記憶，可以有新的感受。`;
+  const resolvedMemoryText=echo.response==='local-check'&&echo.id==='akb-2017-okinawa-election-cancellation-notice'?`你在${echo.observed}回看沖繩總選戶外活動取消後的退款與替代觀看公告。這段記憶只代表你整理過資訊，不表示你當年持票、買旅行、收到退款或抽中劇場觀看。`:memoryText;
+  return pending(s,'akb_echo',`後來再想起：${m.title}`,streamMemoryText??chocoloveMemoryText??team8MemoryText??tourMemoryText??skeProjectMemoryText??nemousuMemoryText??theater1000MemoryText??teamBBeijingMemoryText??teamBReportMemoryText??regionalTvMemoryText??budokanMemoryText??kagekidanMemoryText??resolvedMemoryText,[
+    o('akb-echo','留一點時間回想','保留那次接觸，讓它連到現在；不改寫當年的選擇。',{type:'echo',id:echo.id},0,1),
+    o('akb-echo-skip','知道那是走過的一段，繼續現在的生活','可以懷念，也可以不再深入，沒有退坑懲罰。',{type:'close'}),
+  ],[`回響來自實際個人記憶 ${echo.observed}`],{moment:m.id,echo:echo.id});
+}
+function recordEventOutcome(s:State,b:Booking,response:'attend'|'missed'):void {
+  const p=b.pool;if(!p.moment)return;
+  for(const memory of s.akb!.memories)if(memory.id===p.moment&&memory.response==='plan')memory.echoed=true;
+  s.akb!.memories.push({id:p.moment,observed:b.eventDate??s.date,response,echoed:false});
+}
+const PROJECTS=[
+  {id:'setlist',title:'整理自己的歌單與公演筆記',text:'用自己的文字記下喜歡的舞台安排；不用分享影音或歌詞。',time:3,cost:0},
+  {id:'letter',title:'寫一封應援信的草稿',text:'想想想傳達甚麼，不假設成員一定收到、回覆或認得你。',time:2,cost:0},
+  {id:'birthday',title:'和虛構飯友商量生誕應援',text:'先討論分工、預算上限與各自能投入的時間；這只是粉絲企劃，不保證被官方採用。',time:4,cost:4},
+  {id:'language',title:'練習讀懂官方日文公告',text:'把想了解的演出用語變成語言練習；興趣與技能可以互相影響。',time:4,cost:0},
+  {id:'travel-note',title:'整理下一次遠征的預算筆記',text:'比較交通、住宿與工作安排；做筆記不等於訂好車票或保證請假。',time:3,cost:0},
+] as const;
+export function nextAkbPending(s:State):Pending|null {
+  const a=s.akb;if(!a)return null;
+  if(a.scheduled&&s.date>=a.scheduled.submitAt){
+    const scheduled=a.scheduled;a.scheduled=null;const count=Math.min(scheduled.count,poolCapacity(s,scheduled.pool));
+    if(count<scheduled.count)note(s,`原先安排${scheduled.count}場，執行時生活容量只容許${count}場；沒有補造請假。`,'mixed');
+    return settleDraw(s,scheduled.pool,count,scheduled.submitAt,scheduled.dates?.slice(0,count));
+  }
+  if(a.booking){
+    if(s.date.slice(0,7)>a.booking.pool.eventMonth){const missed=a.booking;a.missed.push(missed.pool.id);recordEventOutcome(s,missed,'missed');note(s,'行程月份已過，這次沒有成行。已付票費保留為實際支出，不補造現場記憶。');a.booking=null;}
+    else if(s.date.slice(0,7)===a.booking.pool.eventMonth)return attendance(s,a.booking);
+  }
+  const unresolved=a.draws.find(d=>!d.resolved);if(unresolved)return offer(s,unresolved);
+  if(!canEncounterAkb(s))return null;
+  const deferredStream=a.memories.find(memory=>memory.id==='budokan-hulu-streams-20'&&memory.response==='stream-defer'&&!memory.echoed);
+  const streamMoment=deferredStream?akbMoment(deferredStream.id):undefined;
+  if(deferredStream&&streamMoment?.closes){
+    if(s.date>streamMoment.closes)deferredStream.echoed=true;
+    else if(months(deferredStream.observed,s.date)>=1){deferredStream.echoed=true;return news(s,streamMoment);}
+  }
+  const deferred=a.deferredMemberRosters?.find(d=>{
+    const moment=akbMoment(d.momentId);
+    const roster=moment?rosterConfigFor(moment):undefined;
+    return !!roster&&s.date>d.deferredAt&&s.date<=roster.selectableThrough&&s.fan.interest>=Math.max(AKB_RULES.memberSuggestionWideThreshold,d.interestAtDeferral)&&a.memories.length>d.memoryCountAtDeferral;
+  });
+  if(deferred){const moment=akbMoment(deferred.momentId)!;return deferredMemberRosterPending(s,moment);}
+  const attendedEcho=a.memories.find(x=>!x.echoed&&(x.response==='attend'||x.response==='missed')&&months(x.observed,s.date)>=AKB_RULES.echoMonths);
+  if(attendedEcho)return memoryEcho(s,attendedEcho);
+  const m=AKB_MOMENTS.find(x=>x.available<=s.date&&x.available>=s.origin.birthDate&&daysSince(x.available,s.date)<=AKB_RULES.newsWindowDays&&!a.seen.includes(x.id)&&momentReachable(s,x));
+  if(m){a.seen.push(m.id);if(m.exposureChance!==undefined&&draw(s.rng,`akb.exposure:${m.id}`)>=m.exposureChance)return null;return news(s,m);}
+  const echo=a.memories.find(x=>!x.echoed&&months(x.observed,s.date)>=AKB_RULES.echoMonths);
+  if(echo)return memoryEcho(s,echo);
+  const special=AKB_MOMENTS.find(m=>m.mode==='plan'&&s.date>=(m.opens??m.available)&&(m.closes?s.date<=m.closes:s.date<m.date.slice(0,7)+'-01')&&!a.draws.some(d=>d.pool.id===m.id));
+  if(s.fan.active&&age(s)>=18&&!a.booking&&!a.scheduled&&(special||!a.lastPlan||months(a.lastPlan,s.date)>=AKB_RULES.planningCooldown)){
+    const p=special?concertPool(s,special):theaterPool(s);
+    if(p.eventMonth<='2026-10'){a.lastPlan=s.date;return lotteryPending(s,p);}
+  }
+  if(s.fan.aware&&(!a.lastProject||months(a.lastProject,s.date)>=12)){
+    a.lastProject=s.date;const p=PROJECTS[Math.floor(draw(s.rng,'akb.project')*PROJECTS.length)];
+    return pending(s,'akb_project',p.title,p.text,[o('akb-project','留一點時間做這件事','保存這段應援／練習經歷；不會增加真實成員私人好感。',{type:'project',id:p.id},p.cost,p.time),o('akb-project-skip','今次先不接更多安排','保留興趣與原有生活，不強迫成為應援委員或創作者。',{type:'close'})],['虛構粉絲日常，可與其他工作、家庭及興趣交錯']);
+  }
+  return null;
+}
+// Called after the engine validates and debits the selected choice exactly once.
+function settleDraw(s:State,p:Pool,count:number,appliedAt:string,selectedDates?:string[]):Pending {
+  const dates=p.schedule?(selectedDates?[...selectedDates]:p.schedule.slice(0,Math.min(count,p.schedule.length))):undefined;
+  const wonDates=dates?.filter(date=>draw(s.rng,`akb.draw:${p.id}:${date}`)<p.chance);
+  const wins=wonDates?wonDates.length:Array.from({length:count},()=>draw(s.rng,`akb.draw:${p.id}`)<p.chance).filter(Boolean).length;
+  const d:DrawRecord={pool:structuredClone(p),appliedAt,count,wins,resolved:false,status:wins?'offered':'lost',...(wonDates?{wonDates}:{})};s.akb!.draws.push(d);
+  note(s,`${p.title}：${count?`申請${count}場，${wins?'有中籤機會可考慮':'這輪未中籤'}`:'這次沒有可送出的申請'}。`,wins?'positive':count?'negative':'neutral',['只花整理時間，未扣票費；機率為遊戲假設'],p.sources);
+  return offer(s,d);
+}
+export function applyAkbAction(s:State,c:Choice):Pending|null {
+  const e=c.effect.akb,a=s.akb;if(!e||!a)return null;
+  if(e.type==='member_roster'){
+    const m=akbMoment(e.momentId);
+    if(!m||!rosterConfigFor(m))throw new Error('缺少事件限定成員名單');
+    const deferred=a.deferredMemberRosters??(a.deferredMemberRosters=[]);
+    if(e.response==='open'){
+      const wasDeferred=deferred.some(item=>item.momentId===m.id);
+      a.deferredMemberRosters=deferred.filter(item=>item.momentId!==m.id);
+      return memberRosterPending(s,m,wasDeferred);
+    }
+    if(e.response==='defer'){
+      const item={momentId:m.id,deferredAt:s.date,interestAtDeferral:s.fan.interest,memoryCountAtDeferral:a.memories.length};
+      const i=deferred.findIndex(row=>row.momentId===m.id);if(i<0)deferred.push(item);else deferred[i]=item;
+      note(s,'你決定先不急著選；日後再次接觸AKB、熟悉度提高時，這份初日名單仍可在期限內重看。','neutral',['延後提示門檻與期限是遊戲設計假設'],m.sources);
+      return null;
+    }
+    a.deferredMemberRosters=deferred.filter(item=>item.momentId!==m.id);
+    note(s,'你暫時不從這份名單選擇任何成員；生活仍可照自己的方向前進。','neutral',['官方名單保留作歷史背景；玩家可以不選'],m.sources);
+    return null;
+  }
+  if(e.type==='react'){
+    const m=akbMoment(e.id)!;
+    const streamDefer=e.response==='stream-defer';
+    const streamPurchase=e.response==='stream-pass'||e.response.startsWith('stream-single:');
+    const deferredStream=streamDefer||streamPurchase?a.memories.find(memory=>memory.id===e.id&&memory.response==='stream-defer'):undefined;
+    if(e.response!=='ignore'){
+      s.fan.aware=true;s.fan.encounters++;
+      if(!streamDefer)s.fan.interest=clamp(s.fan.interest+(e.response==='note'?AKB_RULES.quickNoteInterest:e.response==='tour-check'||e.response==='regional-tv-check'||e.response==='regional-tv-followup-read'||e.response==='team-b-report-read'||e.response==='team-b-beijing-headline-read'||e.response==='team-b-beijing-headline-save'||e.response==='team-b-beijing-detail-read'||e.response==='theater-1000-report-read'||e.response==='theater-1000-save'||e.response==='ske-project-read'||e.response==='ske-project-save'||e.response==='nemousu-preview-read'||e.response==='nemousu-access-check'||e.response==='nemousu-dvd-read'||e.response==='nemousu-dvd-save'||e.response==='election-read'||e.response==='election-save'||e.response==='river-report-read'||e.response==='river-report-save'||e.response==='river-tour-read'||e.response==='river-tour-save'||e.response==='paris-expo-report-read'||e.response==='paris-expo-report-save'||KAGEKIDAN_RESPONSES.has(e.response)||BUDOKAN_RESPONSES.has(e.response)||TEAM_ROLLOUT_RESPONSES.has(e.response)||TEAM_OSAKA_RESPONSES.has(e.response)||JUNE2006_RESPONSES.has(e.response)||UEMURA_RESPONSES.has(e.response)||TEAM_K_OPENING_RESPONSES.has(e.response)||TEAM_K_FINALE_RESPONSES.has(e.response)||e.response==='chocolove-defer'||e.response==='chocolove-report-read'||e.response==='chocolove-stream-check'||e.response==='women-only-check'||e.response==='women-only-defer'||e.response==='women-only-result-plan'||e.response==='women-only-contingency-check'||e.response==='women-only-recap-read'||e.response==='women-only-sl-check'||e.response==='women-only-media-read'||e.response==='seifuku-report-read'||e.response==='seifuku-release-check'||e.response.startsWith('team8-route-check:')?3:6));
+      if(streamDefer||streamPurchase){
+        if(deferredStream){deferredStream.observed=s.date;deferredStream.response=e.response;deferredStream.echoed=false;}
+        else a.memories.push({id:e.id,observed:s.date,response:e.response,echoed:false});
+      }else a.memories.push({id:e.id,observed:s.date,response:e.response,echoed:false});
+      if(e.response==='buy')a.cds.push(e.id);
+    }
+    if(e.response==='plan'){a.lastPlan=s.date;return lotteryPending(s,concertPool(s,m));}
+    if(e.response==='local-check'&&e.id==='akb-2017-okinawa-election-cancellation-notice'){note(s,'你回看了沖繩總選戶外活動取消後的退款與替代觀看安排；只記錄資訊整理，不表示持票、赴沖繩或取得退款。','neutral',[],m.sources);return null;}
+    if(e.response==='broadcast-check'&&e.id==='akb-2019-akbingo-finale'){note(s,'你核對了《AKBINGO!》最終回的地方電視播出與映像倉庫資訊；不記會員、最終回上架、跨地域可用或實際收看。','neutral',[],m.sources);return null;}
+    if(e.response==='broadcast-watch'&&e.id==='akb-2019-akbingo-finale'){note(s,'在虛構玩家經歷中，你選擇按所在地當時可用的合法途徑收看最終回；不把此選擇推廣為各地普遍可看。','positive',['觀看途徑是玩家選擇的前提，不是歷史覆蓋率'],m.sources);return null;}
+    if(e.response==='fan-video-watch'&&e.id==='akb-2013-kfc-fan-version-global-submissions'){note(s,'在虛構玩家經歷中，你按所在地當時可用的途徑選擇觀看「恋するフォーチュンクッキー FAN Ver.」；這不表示你參與製作或來自影片所報的14個國家。','positive',['觀看是玩家自行選擇；官方影片與ORICON報道不代表各地皆可連線'],m.sources);return null;}
+    if(e.response==='fan-video-share'&&e.id==='akb-2013-kfc-fan-version-global-submissions'){note(s,'你把「恋するフォーチュンクッキー FAN Ver.」官方連結分享給身邊的人；這是虛構玩家的社交記憶，不推定對方觀看、回覆或與任何參與者相識。','neutral',['分享是玩家自行選擇；不推定他人反應'],m.sources);return null;}
+    const team8Check=e.response.match(/^team8-route-check:(kumamoto|tokushima|shizuoka|nagano)$/);
+    const team8Plan=e.response.match(/^team8-route-plan:(kumamoto|tokushima|shizuoka|nagano)$/);
+    if(team8Check||team8Plan){
+      const route=TEAM8_ROUTES.find(item=>item.slug===(team8Check??team8Plan)![1]);
+      if(route&&(route.moment===m.id||m.id===TEAM8_ROUTE_OVERVIEW)){
+        note(s,team8Check?`你在遊戲中花時間核對${route.prefecture}這站的官方預定安排與自己的日程；只記錄查詢，不代表獲批假期、買票、出發或到場。`:`你把${route.prefecture}這個週末暫存為可能行程。這是日程草案，不代表交通已安排、假期獲批、活動最終照公告舉行或玩家到場。`,'neutral',['虛構玩家選擇；官方公告是預定時程，不是最終出演／玩家出席證明'],m.sources);
+        return null;
+      }
+    }
+    if(e.response==='tour-check'){
+      note(s,`你在遊戲中整理了「${m.title}」的官方巡演公告／同期報道；這只記錄閱讀，不代表你有柱の会資格、送出FC申請、買到門票或到場。`,'neutral',['原始公告／報道只證明各自所列的預定安排或媒體描述'],m.sources);
+      return null;
+    }
+    if(e.response.startsWith('tour-plan:single:')||e.response==='tour-plan:single'||e.response.startsWith('tour-plan:multi:')||e.response==='tour-plan:multi'){
+      const plannedLabel=tourPlanLabel(e.response)||'可能場次';
+      note(s,`你曾把「${plannedLabel}」放入自己的巡演日程比較筆記。這只是玩家的暫定偏好；沒有提交柱の会申請、不推定會員資格、票價、中籤結果、假期批准或實際觀演。`,'neutral',['官方公告說可申請多場，但未提供票價或中籤率；此處只記遊戲內的比較選擇'],m.sources);
+      return null;
+    }
+    if(e.response==='regional-tv-check'&&e.id===REGIONAL_TV_FIRST){
+      note(s,'你核對過一位粉絲日記提到的MBS深夜節目與自己的家庭作息。這只記錄查詢，不代表家中能收MBS、節目實際播出或你曾觀看。','neutral',['同期日記只支持作者當晚預期MBS播出；不推定當時已有公開的完整地區排程'],m.sources);
+      return null;
+    }
+    if(e.response==='regional-tv-watch'&&e.id===REGIONAL_TV_FIRST){
+      note(s,'你選擇在家庭接收條件與生活作息容許時，嘗試留意MBS預定時段。這是虛構玩家的一次收看嘗試，不證明節目實播、訊號正常、看完整集或成為粉絲。','neutral',['作者預告的是預定節目；不推定玩家地區與家庭接收條件'],m.sources);
+      return null;
+    }
+    if(e.response==='regional-tv-followup-read'&&e.id===REGIONAL_TV_FOLLOWUP){
+      note(s,'你讀到一位同期觀眾翌晨的個人網誌反應。這是讀者的選擇，不等於自己收看或任何AKB48成員對玩家的回應。','neutral',['一則2007-01-28網誌只支持作者本人的節目感受'],m.sources);
+      return null;
+    }
+    if(e.response==='team-b-report-read'&&e.id===TEAM_B_FIRST_STAGE){
+      note(s,'你讀到一位觀演者記錄的Team B「青春ガールズ」初日相關報告。官方Blog稱同日為舞台出道，目擊者標題用「ゲネプロ」；這份個人記錄不代表你本人抽中、到場或入場規則。','neutral',['來源為一位同期觀演者；事件名稱差異保留，不推定完整在籍區間'],m.sources);
+      return null;
+    }
+    if(e.response==='team-b-beijing-headline-read'&&e.id===TEAM_B_BEIJING_HEADLINE){
+      note(s,'你讀到日刊スポーツ於2007年9月22日19:40 JST刊出的北京Live消息：報道稱Team B有16人、用中文問候並演唱六曲，也報出約600名當地粉絲。這是媒體記載，沒有驗票帳目；報道未列完整16人姓名。你留下的是讀報記憶，不是北京現場經歷。','neutral',['活動日2007-09-22；官方預告正文只說9月參加、沒有確切刊日或公開入場規則；遊戲按同日報道翌日呈現'],m.sources);return null;
+    }
+    if(e.response==='team-b-beijing-headline-save'&&e.id===TEAM_B_BEIJING_HEADLINE){
+      note(s,'你把「Team B北京Live」留作稍後再看的標題，沒有安排赴北京或假設自己看過演出。次日的後續報道仍可成為另一個自選消息入口。','neutral',['這是玩家自己的媒體接觸；不推定公告刊日、票務、旅行或出席'],m.sources);return null;
+    }
+    if(e.response==='team-b-beijing-detail-read'&&e.id===TEAM_B_BEIJING_DETAIL){
+      note(s,'你讀到livedoor於2007年9月23日20:30 JST刊出的後續報道：文章記述天安門廣場參觀、中文自我介紹、向觀眾學「チィーパオ」的發音，並列出六首歌。報道把演後公開感想歸於渡辺麻友及平嶋夏海；這不是她們對玩家的私下回應。文中約600人的說法仍沒有核數方法。','neutral',['演出於2007-09-22完成；此卡只記錄9月23日媒體報道後的模擬讀報，不生成玩家出席或完整名冊'],m.sources);return null;
+    }
+    if(e.response==='theater-1000-report-read'&&e.id===THEATER_1000_REPORT){
+      note(s,'你讀到一位觀演者於2008年5月26日23:50整理的劇場第1000回報告：記錄了Team A「ただいま、恋愛中」本篇、五首Team A 1st Stage unit曲、「桜の花びらたち」，以及數位畢業成員返場的片段。這是單一作者的選擇性現場記錄，不是完整出演名單或官方逐字稿；你留下的是讀報經歷，不是當晚入場。','neutral',['官方支配人回顧確認5月26日為由2005年12月8日初日計起的第1000回；原文刊日不明，不用作當日玩家曝光','超過24萬是回顧所述的累計到場計算，無逐場台帳或稽核方法，不等於24萬名不同訪客'],m.sources);return null;
+    }
+    if(e.response==='theater-1000-save'&&e.id===THEATER_1000_REPORT){
+      note(s,'你把「劇場1000回」留在自己的消息清單，暫時沒有細讀目擊者文章。官方後記稱累計到場數超過24萬，是累計計算而非不同訪客統計；這份記憶只記錄你曾保存里程碑，不代表你曾赴秋葉原或進入劇場。','neutral',['玩家在2008年5月27日模擬讀到5月26日23:50刊出的同期整理；官方回顧的原始刊日不明'],m.sources);return null;
+    }
+    if((e.response==='ske-project-read'||e.response==='ske-project-save')&&e.id===SKE_PROJECT_ANNOUNCEMENT){
+      note(s,e.response==='ske-project-read'?'你讀到株式会社AKS及SKE48運営事務局於2008年5月30日發布的名古屋進出公告：原文稱「今秋」以SKE48名義展開，並列6月5日計畫記者會安排。這是計畫資訊，不等於SKE48已成團開演，也不表示你參與了記者會。':'你把公告中的6月5日記者會安排存作日後查閱提醒。公告只證明當時預定的日期和地點；保存提醒不等於你到過SUNSHINE SAKAE，也不表示記者會內容已知。','neutral',['計畫公告發布日2008-05-30；遊戲翌日呈現為日級模擬的保守延後','秋季啟動與6月5日記者會均按公告中的預定資訊呈現，不推定玩家出席或記者會實際流程'],m.sources);return null;
+    }
+    if(e.response==='nemousu-preview-read'&&e.id===NEMOUSU_PREVIEW){note(s,'你讀了シネマトゥデイ於2008年6月30日刊出的《AKB48 ネ申テレビ》節目預告。報道預告節目將於7月13日起在CSファミリー劇場逢週日25:00播出；25:00即翌日01:00，但這是預告時段，不是實際播出紀錄。你留下的是讀報記憶，並非家中收訊或觀看。','neutral',['遊戲於報道翌日作日級曝光；來源未證明你所在地可收CS、持有訂閱或當晚觀看'],m.sources);return null;}
+    if(e.response==='nemousu-access-check'&&e.id===NEMOUSU_PREVIEW){note(s,'你核對了夜間時段、翌日課堂／工作與家中可能的CS收視途徑。來源沒有說明你的家庭是否訂閱、設備狀態或地域服務；查詢只留下生活安排記憶，不代表收到訊號或看過節目。','neutral',['預告時段不提供個人收視結果或地區可達性資料'],m.sources);return null;}
+    if(e.response==='nemousu-dvd-read'&&e.id===NEMOUSU_DVD_REPORT){note(s,'你讀到RBB TODAY於2009年3月13日19:58 JST刊出的DVD報道：文章稱DVD當日發售並收錄已播出的全12話。它不補足2008年7月13日預定時段的逐集實播證據，也沒有記錄你買到、借到、播放成功或看完整季。','neutral',['遊戲翌日呈現為3月14日；DVD內容及發售按同期報道歸因'],m.sources);return null;}
+    if(e.response==='nemousu-dvd-save'&&e.id===NEMOUSU_DVD_REPORT){note(s,'你把「ネ申テレビ DVD／全12話」記作日後查找的標題，沒有安排購買、借閱或播放。這是一條新的媒體線索，不代表已看過節目，也不必成為粉絲。','neutral',['DVD於2009年3月13日的消息來自同期報道；玩家僅保存標題'],m.sources);return null;}
+    if((e.response==='election-read'||e.response==='election-save')&&ELECTION_MOMENTS.includes(e.id as typeof ELECTION_MOMENTS[number])){
+      const reading=e.response==='election-read';
+      const text=e.id===ELECTION_CAMPAIGN?reading?'你讀了AKB48官方Blog於2009年5月13日刊出的第13張單曲選拔總選舉公告。它列出通常盤《涙サプライズ！》、柱の会、有料AKB48 Mobile及DMM月額會員等投票資格，並明言劇場盤沒有投票權；6月23日至7月7日當時以預定期間公布。政見影片亦有劇場及翌日DMM安排。這段記憶只代表讀過公告。':'你把第13張單曲總選舉的日期與規則留作線索，沒有購買唱片、加入會員、登記服務或投票。公告中的投票日期仍是當時預定安排。':e.id===ELECTION_FIRST?reading?'你讀到AKB48官方Blog於2009年6月24日公布的速報：6月24日分開票速報剛在劇場發表。官方頁以圖片附上名單，本段沒有自行轉錄順位；你留住的是第一次公開速報的時間點，不是到場或投票經歷。':'你把「6月24日速報」留在時間線，沒有記下順位、投票或進場。這個節點可與之後的消息分開回看。':e.id===ELECTION_INTERIM?reading?'你讀到保存來源所記的7月1日中間結果公告。這一段只記錄中間更新曾公布；因本輪未能重新核對公告頁及同期報道，沒有將順位或票數寫進你的記憶。':'你把「7月1日中間結果」留作日期線索，沒有假設自己看過名單或知道順位變動。':reading?'你讀到日刊スポーツ於2009年7月8日20:59 JST刊出的開票報道。報道稱前12名屬媒體選拔、前21名演唱主曲、22至30名演唱c/w曲，並列前田敦子、大島優子、篠田麻里子為首三位。這是2009年當次結果與規則，不外推其他屆；你留下的是讀報，不是投票或直播經歷。':'你把第一屆開票日與幾個名次收進自己的回憶清單，沒有記成投票、購買、會員資格、到場或觀看直播。';
+      note(s,text,'neutral',[reading?'玩家選擇閱讀可追溯的公開公告／同期報道':'玩家只保存日期標題；沒有生成投票、付費、會員、到場或觀看'],m.sources);return null;
+    }
+    if((e.response==='river-report-read'||e.response==='river-report-save')&&(e.id===RIVER_DAILY||e.id===RIVER_WEEKLY)){
+      const reading=e.response==='river-report-read';
+      const text=e.id===RIVER_DAILY?reading?'你讀到ORICON於2009年10月22日11:00 JST刊出的報道：文章稱《RIVER》發售初日售出8.8萬枚，並列在10/20付デイリーシングルランキング第1位。發售日與榜單標籤均按報道原文保留；這不是週間榜數字、出貨量、獨立購買人數或你的購買紀錄。':'你把《RIVER》發售首日的8.8萬枚日榜消息存作線索，沒有生成CD購買或實際收聽。':reading?'你讀到ORICON於2009年10月27日05:00 JST的首週報道：文章稱《RIVER》以17.9萬枚初動登上11/2付週間シングルランキング第1位，並稱是AKB48首次單曲週榜首位。スポニチ同日10:41的報道另稱10月25日よみうりランド發售紀念活動約有8,000人；這是報道估算，沒有核數方法，不等於獨立到場人數或你的活動經歷。初日與首週數據不相加。':'你把「AKB48首次單曲週間第1位」留在消息清單，沒有因此購買CD、到よみうりランド或成為必然粉絲。同期活動報道的約8,000是報紙估算，不是你的出席紀錄。';
+      note(s,text,'neutral',[reading?'玩家閱讀ORICON／スポニチ同期報道；銷量與活動人數按來源口徑歸因':'玩家保存消息標題；沒有生成購買、收聽、旅行或到場'],m.sources);return null;
+    }
+    if((e.response==='river-tour-read'||e.response==='river-tour-save')&&RIVER_TOUR_MOMENTS.includes(e.id as typeof RIVER_TOUR_MOMENTS[number])){
+      const reading=e.response==='river-tour-read';
+      const cue=riverTourLifeCue(s);
+      const text=reading?`你讀了AKB48官方公布的《RIVER》全國握手會預定路線與時段。日期、參加規則及名單均屬公告內容，不是最後舉行、最終出演或你的參與紀錄。${cue}`:`你只把《RIVER》全國握手會的站名與預定日期存作線索；沒有生成唱片或參加券、交通、住宿、請假、入場、握手或成員互動。${cue}`;
+      note(s,text,'neutral',[reading?'玩家選擇閱讀主辦方的預定日程':'玩家選擇保存公告標題；未安排外部行動'],m.sources);return null;
+    }
+    if(e.id===TEAM_OSAKA_YOKOYAMA&&TEAM_OSAKA_RESPONSES.has(e.response)){
+      const saved=e.response==='team-a-osaka-save';
+      const followedTeamA=s.akb!.memories.some(memory=>memory.id===TEAM_A_MOKUGEKISHA&&TEAM_ROLLOUT_RESPONSES.has(memory.response));
+      const callback=followedTeamA?' 你早前讀過或保存過Team A「目撃者」初日報道；這次是另一個有日期的地方巡演片段，接續的是你自己的追看記錄。':'';
+      const text=saved?'你保存了官方報道記錄的「横山由依・研究生代演・大阪なんばHatch・2010-08-19」線索；沒有生成購票、交通或到場。':'你讀到AKB48官方對2010-08-19大阪なんばHatch第一場的記錄：篠田麻里子缺席，研究生横山由依代演；官方文章正面描述其演出。這只證明一場有日期的代演，不代表升格、長期替補、觀眾共識或你本人出席。';
+      note(s,`${text}${callback}${teamOsakaLifeCue(s)}`,'neutral',[saved?'玩家保存公開舞台來源線索':'官方當日報告的一場研究生代演；不代表玩家到場或成員對玩家回應'],m.sources);return null;
+    }
+    if(e.id===JUNE2006_WEEK&&JUNE2006_RESPONSES.has(e.response)){
+      const saved=e.response==='june2006-week-save';
+      const memberDetail=e.response==='june2006-oku-read';
+      const priorSkirt=s.akb!.memories.some(memory=>memory.id==='indie-second-skirt-hirari-2006'&&memory.response!=='ignore');
+      const callback=priorSkirt?' 你較早已把《スカート、ひらり》發售期的消息留在個人記憶；現在讀到UDX與電視檔案，兩者只按你的接觸順序連起來，不表示這段媒體報道令你當時入坑。':'';
+      const text=saved?'你把「6月4日UDX活動／6月9日MUSIC STATION檔案」存成兩個公開時間線索；沒有記成到場、收看、收訊或完整認識當週成員。':memberDetail?'你特別留意官方staff blog所記的一次排練插曲：文章稱Team K成員奥真奈美當時緊張，並記下她在手掌寫字、重覆三次的小動作。這是staff對一次公開排練的描述，不代表固定人設、其他成員反應或她認識玩家。':'你讀了AKB48 Official Blog對6月4日UDX活動與6月9日電視曝光的回顧，並對照テレビ朝日節目檔案。人數與隊列只按staff blog說法；MUSIC STATION檔案未列歌曲或完整名單，Music Fighter只有預定時段，亦沒有證明實際播出或你個人收看。';
+      note(s,`${text}${callback}${june2006LifeCue(s)}`,'neutral',[saved?'玩家保存兩則公開媒體時間線索':memberDetail?'官方staff對奥真奈美單次排練片段的記述；不推成固定人格或玩家互動':'staff blog回顧與テレビ朝日節目檔案；不證玩家到場、收看或完整成員名單'],m.sources);return null;
+    }
+    if(e.id===UEMURA_NOTICE&&UEMURA_RESPONSES.has(e.response)){
+      const text=e.response==='uemura-full-read'
+        ?'你讀了AKB48 Official Blog於2006-06-17 12:00 JST刊出的Team K上村彩子公告。官方表示她此前因健康不佳缺席公演並在家療養，之後認為聲優學習與劇場公演在體力上難以兼顧，活動於當日結束；原文用語是「脱退」。這是官方公開說明，不是醫療診斷、獨立核實的私人原因或最後一次演出紀錄。'
+        :e.response==='uemura-career-read'
+          ?'你只記下上村彩子公開追求聲優工作的目標，以及AKB48 Official Blog於2006-06-17公布活動結束、原文使用「脱退」。健康相關全文保持未讀；你沒有替她推定後來的職涯、私人感受或最後舞台。'
+          :'你只保存上村彩子、2006-06-17及官方用語「脱退」。你選擇不讀健康相關解釋；公告沒有核實她最後一次實際公演或正式加入日期。';
+      note(s,`${text}${uemuraLifeCue(s)}`,'neutral',[e.response==='uemura-full-read'?'AKB48 Official Blog的健康與職涯說明只按官方原文歸因；無診斷、最後演出或私下動機':'玩家選擇只保存日期／職涯線索，避開健康細節；沒有推定成員私人回應'],m.sources);return null;
+    }
+    if(e.id===TEAM_K_FINALE&&TEAM_K_FINALE_RESPONSES.has(e.response)){
+      const saved=e.response==='team-k-finale-save';
+      const text=saved
+        ?'你只保存了Team K「PARTYが始まるよ」公演千秋樂和一位觀眾對時間、金錢及觀劇頻率的個人取捨；這不替你訂下往後追場密度，也不證明作者後來照計劃行事。'
+        :'你讀到一位觀眾於2006-07-05 23:43刊出的千秋樂觀演記。作者自述抽選後第14巡入場、部分視線受柱影響，並描述演後有36名成員合唱《桜の花びらたち》；他亦回想自己此前密集追場，打算因時間與金錢降低頻率。這只是單一作者的所見、經歷和當時計劃，不是官方當晚完整名單、一般票務規則或粉絲共識。';
+      note(s,`${text}${teamKFinaleLifeCue(s)}`,'neutral',[saved?'玩家保存的是單一觀眾的觀演節奏反思':'AKB48＠メモリスト同日觀演記；全部票序、視線、驚喜及未來計劃均歸因作者，不推定玩家到場或作者後續實際行為'],m.sources);return null;
+    }
+    if(TEAM_K_OPENING_MOMENTS.includes(e.id as typeof TEAM_K_OPENING_MOMENTS[number])&&TEAM_K_OPENING_RESPONSES.has(e.response)){
+      const saved=e.response.endsWith('-save');
+      const later=e.id===TEAM_K_SEATING_NOTE;
+      const priorNotice=later&&a.memories.some(memory=>memory.id===TEAM_K_OPENING_NOTICE&&memory.response!=='ignore');
+      const callback=priorNotice?' 你之前已把初日換票通知放進個人筆記；現在再看到官方同日座席補記，這只連起你自己的閱讀次序，不表示你當天入場。':'';
+      const text=later
+        ?saved?'你只保存了官方對椅席增加與立見區後移的摘要；實際容量、視線改善及觀眾整體反應仍未知。':'你讀到AKB48 Official Blog於2006-07-08刊出的Team K「青春ガールズ」初日補記。文章所述是座席安排與希望更多觀眾能坐下的目標，不是測量結果、完整出演名單或你的觀演記憶。'
+        :saved?'你保存了Team K「青春ガールズ」7月8日初日及16:00換票提示；「購入予約券」取得方式與個人入場資格仍未知。':'你讀到AKB48 Official Blog於2006-07-05刊出的Team K初日通知：7月8日開演，劇場開門時間改為16:00，公告要求持「購入予約券」者自16:00起換票；預約券取得方式、票量與入場結果沒有說明。';
+      note(s,text+callback+teamKOpeningLifeCue(s),'neutral',[later?'AKB48官方同日座席補記；只反映公告所述安排與目標':'AKB48官方事前換票通知；不推定預約券來源、玩家資格或入場'],m.sources);return null;
+    }
+    if(TEAM_ROLLOUT_MOMENTS.includes(e.id as typeof TEAM_ROLLOUT_MOMENTS[number])&&TEAM_ROLLOUT_RESPONSES.has(e.response)){
+      const saved=e.response.endsWith('-save');
+      const text=e.id===TEAM_SHUFFLE_NOTICE
+        ?saved?'你只保存了「組閣祭り」新聞節點，沒有把staff所述的未具名成員反應套到任何一位實名成員身上。':'你讀到AKB48 Official Blog在組閣後的staff回顧。文中說有數名未具名成員受衝擊；名字未列出，這不代表所有成員或玩家的反應。'
+        :e.id===TEAM_K_RESET
+          ?saved?'你只留下「RESET」及初日日期作日後線索；沒有生成觀演或完整cast知識。':'你讀到一位觀演者對「RESET」初日的記錄。作者把16位台上演者與四位前座女孩分開記述；這是單篇觀演報告，不是官方完整首日名冊或你的入場記憶。'
+          :e.id===TEAM_B_THEATER
+            ?saved?'你只保存「シアターの女神」初日日期；沒有因此熟悉所有新隊員或舊隊陣容。':'你讀到日刊スポーツ對「シアターの女神」初日的報道：文章稱16人編成中有13人更替，並轉述柏木由紀的公開目標。數字與發言均只按該報口徑，不代替完整名冊或其他成員心聲。'
+            :saved?'你只記下「目撃者」初日標題；兩度延期的原定日期仍未知。':'你讀到日刊スポーツ的「目撃者」初日報道。兩度延期及原因按該報的說法，沒有原定日期；篠田麻里子與前田敦子的公開舞台發言只按報道轉述。';
+      note(s,`${text}${teamRolloutLifeCue(s)}`,'neutral',[saved?'玩家保存來源標題；不生成對隊伍或成員的完整認知':'來源限定的staff文章、單一觀演者報告或同期新聞；不代表玩家親歷或粉絲共識'],m.sources);return null;
+    }
+    if(BUDOKAN_MOMENTS.includes(e.id as typeof BUDOKAN_MOMENTS[number])&&BUDOKAN_RESPONSES.has(e.response)){
+      const reading=e.response==='budokan-first-read'||e.response==='budokan-wowow-read';
+      const text=e.id===BUDOKAN_FIRST
+        ?reading?'你讀到スポニチ於2009年8月22日20:37 JST刊出的首日報道。文章稱AKB48首次登上日本武道館，並報道AKB48、研究生與SKE48合計74人、演唱30多首、約2小時40分鐘和約1萬人入場；數字與規模只歸因於該報，不是完整名單、獨立核數或你的出席紀錄。':'你保存了「AKB48初武道館」的報道日期與標題，沒有生成購票、交通、到場或觀演。'
+        :e.response==='budokan-wowow-calendar'?'你把WOWOW公布的10月31日20:00 JST預定檔期與自己的工作／課堂／家庭日程並列，並記下還要核對當時服務與設備。這不代表成功接收或觀看。':e.response==='budokan-wowow-save'?'你保存了WOWOW新聞稿中的10月31日20:00 JST預定播送日期；公告不證明播送如期完成或你能收看。':'你讀了WOWOW於2009年8月31日發布的新聞稿。它預告8月23日公演於10月31日20:00獨家播送，並以播送方角度回顧舞台與新體制發表；沒有建立玩家訂閱、接收或觀看。';
+      note(s,`${text}${budokanLifeCue(s,e.id===BUDOKAN_BROADCAST)}`,'neutral',[e.id===BUDOKAN_FIRST?'スポニチ同期報道中的人數和出演規模；非核數或完整名單':'WOWOW新聞稿的預定播送資訊；不證如期播出或個人接收'],m.sources);return null;
+    }
+    if(KAGEKIDAN_MOMENTS.includes(e.id as typeof KAGEKIDAN_MOMENTS[number])&&KAGEKIDAN_RESPONSES.has(e.response)){
+      const text=e.id===KAGEKIDAN_NOTICE
+        ?e.response==='kagekidan-schedule-read'?'你讀了AKB48官方Blog於2009年10月5日公布的《∞・Infinity》演員與公告日程。A組秋元才加・高橋みなみ、B組宮澤佐江・柏木由紀各有七個預定時段；公告列指定席5,500円及預售／一般發售日。你沒有申請或購票，實際票量與中籤結果也不在來源內。':e.response==='kagekidan-schedule-save-a'?'你只把A組日期留在私人日程比較筆記。它記錄的是當時偏好的演員組合，不是已申請、買票、請到假或看戲。':e.response==='kagekidan-schedule-save-b'?'你只把B組日期留在私人日程比較筆記。它記錄的是當時偏好的演員組合，不是已申請、買票、請到假或看戲。':'你花時間把14個官方預定時段與自己的學校、工作或家庭安排並列。這份比較沒有扣除公告票價，亦不生成票務結果、交通安排或出席。'
+        :e.id===KAGEKIDAN_PRESS
+          ?e.response==='kagekidan-pia-read'?'你讀到Ticket Pia於2009年10月30日20:00 JST刊出的報道：公開ゲネプロ及記者會在前一日舉行，報道列出四位主角與広井王子，並介紹作品從劇場公演曲目重新編排；文中稱全14公演，沒有提供逐場實演紀錄。':'你把Ticket Pia的公開彩排報道日期與標題存下；這只代表保存消息，不是看過彩排或任何一場演出。'
+          :e.response==='kagekidan-diary-read'?'你讀到一位觀眾於2009年11月7日刊出的日記。作者自述觀看宮澤佐江・柏木由紀組當日下午最後一場，並稱首次到シアターGロッソ；這只代表作者個人經歷與觀感。':'你只留下「一位觀眾的Gロッソ日記」作回看線索，不把作者經歷寫成自己的現場記憶。';
+      note(s,`${text}${kagekidanLifeCue(s)}`,'neutral',[e.id===KAGEKIDAN_DIARY?'一位作者的同期自述；不是粉絲整體觀點或玩家出席紀錄':e.id===KAGEKIDAN_PRESS?'Ticket Pia同期報道；不提供逐場as-run清單或玩家出席':'官方公告的演員與售票時程；遊戲日程偏好不代表票務申請'],m.sources);return null;
+    }
+    if((e.response==='paris-expo-report-read'||e.response==='paris-expo-report-save')&&e.id===PARIS_EXPO_REPORT){
+      const reading=e.response==='paris-expo-report-read';
+      const cue=parisExpoLifeCue(s);
+      const text=reading?'你讀到日刊スポーツ於2009年7月4日刊出的巴黎現場報道：記者以7月3日為現場日期，稱AKB48唱跳10曲，當中包括《涙サプライズ！》。現場歡呼和日語回應只按該記者描述；文章沒有完整演出名單、分場觀眾數，亦沒有你的出席資料。':'你把「AKB48於巴黎Japan Expo演出」與報道日期存作回看線索；這不表示你曾赴法、看過演出或在當年接觸到日刊スポーツ。';
+      note(s,`${text}${cue}`,'neutral',[reading?'玩家閱讀一篇日本同期媒體的事後報道':'玩家保存新聞標題；沒有生成旅行或現場活動'],m.sources);return null;
+    }
+    if(e.response==='chocolove-follow'&&e.id===CHOCOLOVE_ANNOUNCEMENT){note(s,'你決定把Chocolove from AKB48列入自己的追看清單。這是玩家興趣，不代表買CD、赴大阪、觀看動畫或成為任何成員的私人熟人。','neutral',['官方公告只說明組合與預定工作；追看方向由玩家選擇'],m.sources);return null;}
+    if(e.response==='chocolove-defer'&&e.id===CHOCOLOVE_ANNOUNCEMENT){note(s,'你先記下歌曲預定的6月6日發行日，等有空再決定是否留意。沒有購買、持券、出行或收聽紀錄。','neutral',['發行日是公告中的預定日期；不推定玩家實際採取後續行動'],m.sources);return null;}
+    if(e.response==='chocolove-report-read'&&e.id===CHOCOLOVE_OSAKA_REPORT){note(s,'你讀到一位作者對4月1日大阪巡演最終場的記述：主場落幕後，文章記下Chocolove介紹及三人演唱。這只代表讀報，不是你本人到場、觀眾共同反應或完整演出記錄。','neutral',['同期目擊報告只代表一位作者；官方公告是預定安排，不能代替當日完整紀錄'],m.sources);return null;}
+    if(e.response==='chocolove-stream-check'&&e.id===CHOCOLOVE_STREAM){note(s,'你核對過同期媒體所報的免費串流期限與設備條件。這只記錄查詢，不表示Yahoo!動画在所在地可用、你的電腦相容或已成功播放。','neutral',['RBB TODAY報道服務期限至2007-07-05；所在區域及個人設備結果未知'],m.sources);return null;}
+    if(e.response==='chocolove-stream-attempt'&&e.id===CHOCOLOVE_STREAM){note(s,'你按自己的網路、設備和日程試著開啟歌曲串流。只記錄一次虛構玩家嘗試，不宣稱成功播放、完整收聽或需要付費。','neutral',['媒體報道不證明個別玩家服務可用；結果刻意保留unknown'],m.sources);return null;}
+    if(e.response==='women-only-apply'&&e.id===WOMEN_ONLY_NOTICE){
+      if(s.date>'2007-05-27')throw new Error('女性限定公演的模擬申請已超過來源列明的截止日');
+      const selected=draw(s.rng,'akb.women-only.application')<WOMEN_ONLY_GAME_SELECTION_CHANCE;
+      for(let i=a.memories.length-1;i>=0;i--){if(a.memories[i]!.id===WOMEN_ONLY_NOTICE){a.memories[i]!.response=selected?'women-only-result-selected':'women-only-result-not-selected';break;}}
+      note(s,'你選擇模擬寄出一封女性限定公演申請；本作把結果留到官方預定通知日5月28日才呈現，不記真實申請、資格審核或外部郵件送達。','neutral',[`抽選結果使用本作${Math.round(WOMEN_ONLY_GAME_SELECTION_CHANCE*100)}%遊戲參數，沒有歷史中籤率依據；來源只稱預約信件超過劇場定員`],m.sources);
+      return null;
+    }
+    if((e.response==='women-only-check'||e.response==='women-only-defer')&&e.id===WOMEN_ONLY_NOTICE){
+      note(s,e.response==='women-only-check'?'你核對了官方女性限定公演公告、電郵方法與5月27日截止日，再按自己的身份判斷是否適用。沒有送出外部申請或預約。':'你先不作申請，等公演後的官方回顧或媒體報道；延期不會變成當年出席。','neutral',['公告沒有刊登日、票價、名額、抽選率或詳細身份審核政策；玩家接觸渠道是虛構遭遇'],m.sources);return null;
+    }
+    if(e.response==='women-only-result-plan'&&e.id===WOMEN_ONLY_RESULT){
+      note(s,`你把模擬當選名額放進日程比較，先看交通、工時、課堂及家庭同行。這是玩家計劃，不等於買票或假期獲批。${womenOnlyLifeCue(s)}`,'neutral',['來源公告預定5月28日通知當選者；個人模擬結果及計劃是遊戲假設'],m.sources);return null;
+    }
+    if(e.response==='women-only-contingency-check'&&e.id===WOMEN_ONLY_RESULT){
+      note(s,'你讀了候補整理券與咖啡區螢幕安排。這只是了解替代路徑；沒有推定你到場、取得候補號或看到演出。','neutral',['官方規則列取消時按整理券號碼售票，沒有提供取消率或個別候補結果'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_PERFORMANCE&&e.response==='women-only-attend'&&s.date==='2007-06-03'){
+      a.visits.push({id:WOMEN_ONLY_PERFORMANCE,date:'2007-06-03',kind:'theater'});s.fan.active=true;s.fan.memories++;
+      note(s,'你在虛構玩家經歷中按模擬當選與目前資源前往AKB48劇場。只留下遊戲內觀演記憶；票價為抽象生活單位，不是歷史票價，亦不證明任何真實玩家入場。','positive',['官方公告列6月3日13時公演及當選信12:20前購票；玩家行程與模擬抽選是GAME_ASSUMPTION'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_PERFORMANCE&&e.response==='women-only-cafe'&&s.date==='2007-06-03'){
+      a.visits.push({id:WOMEN_ONLY_PERFORMANCE,date:'2007-06-03',kind:'theater-cafe-monitor'});s.fan.active=true;s.fan.memories++;
+      note(s,'你在虛構玩家經歷中選擇咖啡區螢幕觀看；這不等於進入劇場觀眾席、取得正式票或與成員互動。官方未列咖啡區收費，本作只計抽象交通與時間。','positive',['官方公告提供咖啡區螢幕作替代方案；個人觀演是玩家故事'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_PERFORMANCE&&e.response==='women-only-standby'&&s.date==='2007-06-03'){
+      note(s,'你在虛構玩家經歷中前往詢問取消候補整理券。這只記錄排隊／候補嘗試；沒有擲造取消、售票、觀眾席入場或咖啡區觀看結果。','neutral',['官方規則為若有取消才依整理券號碼售票；取消與個人候補結果unknown'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_PERFORMANCE&&e.response==='women-only-decline'){
+      note(s,'你沒有安排前往6月3日公演；工作、課堂、家庭、距離或個人選擇都可以先放在追星之前。錯過一場不會扣除興趣，也不表示退坑。','neutral',['是否申請、適用資格與能否到場屬虛構玩家路線'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_AFTERMATH&&e.response==='women-only-recap-read'){
+      note(s,'你讀到官方6月4日後記：粉絲執行委員事前準備螢光棒與mix指引，官方轉述問卷中不少人初次觀劇或看過未滿十場，並寫到演後Chocoloveハイタッチ及本月Team B女性限定公演的計劃。問卷分母與下一場日期都沒有公布。','neutral',['這是官方後記摘要；問卷屬官方轉述，不能代表所有女性粉絲；不推成完整Team K出演名單'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_AFTERMATH&&e.response==='women-only-sl-check'){
+      note(s,'你核對了官方後記所列的Second Life「Chocolove House」入口、免費註冊／下載資訊及圖像效能要求。這只記錄查詢，不表示所在地可連線、設備相容或帳戶已建立。','neutral',['官方後記稱虛擬場景於6月4日正午開放；個人接觸與服務可達性未知'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_AFTERMATH&&e.response==='women-only-sl-attempt'){
+      note(s,'你按自己的電腦與網路條件嘗試進入Second Life內的Chocolove House。只記錄虛構嘗試；不宣稱成功登入、看完演出、聽到歌曲或與任何成員聊天。','neutral',['官方後記提醒圖像效能可能令程式無法啟動；個人設備、地域連線及結果unknown'],m.sources);return null;
+    }
+    if(e.id===WOMEN_ONLY_MEDIA&&e.response==='women-only-media-read'){
+      note(s,'你讀到BARKS記述：秋元才加、中西里菜、宮澤佐江在第二次安可演出「明日は明日の君が生まれる」與「チョコレート」，其後接受訪問。報道稱「300人もの女性ファン」，但沒有刊登日期或計數方法；這是媒體約數，不是稽核人數或你的出席紀錄。','neutral',['同一活動的媒體記述與6月4日官方後記分開保存；不把兩份名單以外推成完整出演名單'],m.sources);return null;
+    }
+    if(e.id===SEIFUKU_SHIBUYA_REPORT&&e.response==='seifuku-report-read'){
+      note(s,'你讀到ORICON在2月1日19時刊出的消息：AKB48於《制服が邪魔をする》發售日到澀谷作街頭表演，三個大型螢幕播放MV，前田敦子談到在澀谷演出的期待。文章沒有列14名選拔全員或現場觀眾數；這是讀報記憶，不是你的目擊。','neutral',['事件日期2007-01-31；遊戲2月2日才呈現19時刊出的報道；不生成玩家到場'],m.sources);return null;
+    }
+    if(e.id===SEIFUKU_SHIBUYA_REPORT&&e.response==='seifuku-release-check'){
+      note(s,'你查看Sony Music唱片目錄：單曲於2007-01-31發售，初回生產限定盤列「1,500円＋税」、兩枚裝，曲目包括「制服が邪魔をする」與「Virgin love」。遊戲沒有把歷史定價換算成玩家支出；查看目錄也不代表已購買。','neutral',['唱片規格／定價依Sony目錄；無玩家購買或活動資格紀錄'],m.sources);return null;
+    }
+    const streamSession=streamPurchase&&e.response.startsWith('stream-single:')?AKB_CONCERT_SCHEDULE_OVERRIDES['budokan-20']?.sessions.find(session=>session.dateTime===e.response.slice('stream-single:'.length))?.label:null;
+    note(s,e.response==='ignore'?`你沒有深入${m.title}，世界上的消息與自己的喜好可以不同。`:e.response==='local-attend'?`在遊戲生活模擬中，你按當時可用時間前往なんば店試了歌詞小測；未模擬答題結果、贈品資格或真實活動費用。`:e.response==='local-check'?`你核對了幕張公告中適用的初回限定盤活動券與自己的工作、家庭安排；這不證明你已持券、獲批假期或到場。`:e.response==='local-plan'?`你在遊戲中為幕張公告安排了交通生活單位、時間及空檔；這只是一項虛構計劃，沒有記錄購票或實際出席。`:e.response==='stream-defer'?`你先不買${m.title}的配信票；決定可在售票期限前再看一次。所在地服務、付款方式和觀看時間尚未由本作核實。`:e.response==='stream-pass'?`你在模擬中選擇購買${m.title}的六場通行券；只記錄玩家決定，不代表平台交易成功或實際觀看。`:`${m.title}成為你的一次接觸；${e.response==='buy'?'留下普通CD收藏，不附加活動資格。':streamSession?`選擇${streamSession}單場配信券；購票不代表已觀看。`:e.response==='dance'?'你和身邊的人練了一段舞；只記錄玩家選擇，不推定公開投稿或觀眾反應。':'尚未替你決定是否成為粉絲。'}`,'neutral',[],m.sources);
+  }
+  if(e.type==='member_focus'){
+    const member=akbMember(e.memberId),m=akbMoment(e.momentId);
+    if(!member||!m||!memberListedForMoment(m,member.id)||!memberIsEligible(member,s.date,m.id))throw new Error('成員提示與當時事件名單或可選時點不符');
+    a.deferredMemberRosters=(a.deferredMemberRosters??[]).filter(item=>item.momentId!==m.id);
+    const focus=a.memberFocus??(a.memberFocus=[]);
+    if(!focus.some(x=>x.memberId===member.id))focus.push({memberId:member.id,firstNotedAt:s.date,moments:[m.id]});
+    else {const existing=focus.find(x=>x.memberId===member.id)!;if(!existing.moments.includes(m.id))existing.moments.push(m.id);}
+    s.fan.aware=true;s.fan.encounters++;s.fan.interest=clamp(s.fan.interest+6);
+    a.memories.push({id:m.id,observed:s.date,response:'member_focus',echoed:false});
+    note(s,`你記下了想多了解${member.nameJa}。這是自己的關注方向，不推定成員的私人想法或回應。`,'positive',['姓名與名單日期依事件列出的來源；個人興趣為玩家選擇'],m.sources);
+  }
+  if(e.type==='apply'){
+    const p=s.pending!.akb!.pool!;
+    if(p.opens&&s.date<p.opens){a.scheduled={pool:structuredClone(p),count:e.count,submitAt:p.opens,preparedAt:s.date,...(e.dates?{dates:[...e.dates]}:{})};note(s,`已整理${p.title}的申請安排；等${p.opens}起才送出，現在不知道抽選結果。`);return null;}
+    return settleDraw(s,p,e.count,s.date,e.dates);
+  }
+  if(['reserve','decline','home'].includes(e.type)){
+    const d=a.draws.find(d=>!d.resolved);
+    if(d){d.resolved=true;if(e.type==='reserve'){d.status='reserved';a.booking={pool:structuredClone(d.pool),paid:c.cost,bookedAt:s.date,...(e.eventDate?{eventDate:e.eventDate}:{})};}else if(d.wins)d.status='declined';}
+  }
+  if(e.type==='attend'&&a.booking){
+    const booking=a.booking,p=booking.pool,eventDate=booking.eventDate??s.date;
+    recordEventOutcome(s,booking,'attend');
+    a.visits.push({id:p.id,date:eventDate,kind:p.kind});
+    s.fan.active=true;s.fan.memories++;
+    note(s,`你完成了${dateLabel(eventDate)}的${p.title}行程。舞台、旅途與當時的生活安排，成為自己的記憶。`,'positive',['虛構玩家經歷；依公告所列日期及月度容量結算，不是官方實際入場證明'],p.sources);a.booking=null;
+  }
+  if(e.type==='skip'&&a.booking){const missed=a.booking;recordEventOutcome(s,missed,'missed');a.missed.push(missed.pool.id);a.booking=null;note(s,'這次沒有成行。你把旅費與時間留給當前生活，喜愛不會因此被扣掉。','mixed');}
+  if(e.type==='project'){a.projects.push(`${e.id}:${s.date}`);if(e.id==='language')s.skills.language=clamp(s.skills.language+1);}
+  if(e.type==='echo')s.fan.memories++;
+  if(e.type==='home')note(s,'你把關注留在日常，沒有新增現場親歷紀錄。');
+  return null;
+}
+export function fandomLabel(s:State):string {return !s.fan.aware?'尚未接觸':s.fan.active?'正以自己的步調關注':s.fan.interest>=20?'熟悉的名字，仍在心裡':s.fan.interest>0?'開始有一點熟悉':'曾經聽過這個名字';}

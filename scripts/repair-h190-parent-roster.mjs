@@ -1,0 +1,21 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const pack = 'data/research/2026-10-25-akb-milestones';
+const read = (path) => JSON.parse(readFileSync(resolve(root, path), 'utf8'));
+const write = (path, value) => writeFileSync(resolve(root, path), `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+const events = read(`${pack}/events.json`);
+const memberEvents = read(`${pack}/member-events.json`);
+if (events.length !== 824 || memberEvents.length !== 3122) throw new Error('Unexpected H190 dataset size; refusing roster repair');
+const parent = events.find((row) => row.id === 'akb-2013-dareka-ten-site-visits-2013-03-11');
+const locations = events.filter((row) => row.id.startsWith('akb-2013-dareka-visit-') && row.id !== parent?.id && row.id !== 'akb-2013-dareka-visit-photo-gallery-and-mv-archive');
+if (!parent || locations.length !== 10 || parent.member_names_ja.length || parent.member_ids.length) throw new Error('H190 parent roster is missing or has already been changed');
+const names = locations.flatMap((row) => row.member_names_ja);
+const ids = [...new Set(locations.flatMap((row) => row.member_ids))];
+if (names.length !== 60 || new Set(names).size !== 60 || ids.length !== 59 || !names.includes('松井玲奈')) throw new Error(`Unexpected H190 visit roster: ${JSON.stringify({ names: names.length, ids: ids.length })}`);
+parent.member_names_ja = names;
+parent.member_ids = ids;
+parent.scope_note += ' Parent roster fields now retain all 60 source names and the 59 resolved identities; 松井玲奈 remains name-only.';
+write(`${pack}/events.json`, events);
+console.log(JSON.stringify({ parent_roster_names: names.length, mapped_member_ids: ids.length, unresolved_name: '松井玲奈' }, null, 2));

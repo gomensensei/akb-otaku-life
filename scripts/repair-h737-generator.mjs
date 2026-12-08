@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+const path = 'scripts/apply-h737-anime-expo-runtime.mjs';
+const lines = fs.readFileSync(path, 'utf8').split(/\r?\n/);
+const news = lines.findIndex((line) => line.includes('life=once(life,"const electionAppealReminder=m.id===ELECTION_APPEAL_MOMENT?"'));
+if (news < 0) throw new Error('H737 news callback replacement line not found.');
+lines[news] = "life=once(life,'const newsText=m.text',`const animeExpoPriorNotice=m.id===ANIME_EXPO_REPORT&&s.akb!.memories.some(memory=>memory.id===ANIME_EXPO_NOTICE&&ANIME_EXPO_RESPONSES.has(memory.response));\\n  const animeExpoCallback=m.id===ANIME_EXPO_NOTICE?' 你正讀的是事前行程與暫定名單，後續仍要分辨實際報道':m.id===ANIME_EXPO_REPORT?(animeExpoPriorNotice?' 你先前讀過官方預告；現在把兩則事後報道與事前名單分開，沒有把單一遊記推成普遍規則':' 若你此時才接觸AKB48，也可從一位海外新飯的個人故事開始，無須補造早年入坑經歷') :'';\\n  const newsText=m.text`,'news callback');";
+const action = lines.findIndex((line) => line.includes("life=once(life,'    if(ELECTION_APPEAL_RESPONSES.has(e.response)&&e.id===ELECTION_APPEAL_MOMENT){'"));
+if (action < 0) throw new Error('H737 response handler replacement line not found.');
+lines[action] = "life=once(life,'    if(ELECTION_APPEAL_RESPONSES.has(e.response)&&e.id===ELECTION_APPEAL_MOMENT){',`    if(ANIME_EXPO_RESPONSES.has(e.response)&&(e.id===ANIME_EXPO_NOTICE||e.id===ANIME_EXPO_REPORT)){\\n      const notice=e.id===ANIME_EXPO_NOTICE;const hadPriorExpo=a.memories.some(memory=>memory.id===ANIME_EXPO_NOTICE&&ANIME_EXPO_RESPONSES.has(memory.response));const detail=e.response==='anime-expo-plan-check'?'你整理了展會通行證報價和預定演出時間，未把展會證當成演唱會票':'你讀到洛杉磯官方預定名單或事後記錄，並保留了名單會變、單一遊記不代表整體的界線';\\n      const bridge=notice?'這是事前資料，沒有記錄你赴美、買票或見到成員。':hadPriorExpo?'你先前看過事前消息；現在只把預告與兩種事後報道接成自己的閱讀次序。':'你可從這篇事後報道首次認識AKB48；作者個人入坑經驗不代表所有海外粉絲。';\\n      note(s,detail+'。'+bridge+'展會整體人流估計、展會通行證價格和AKB演唱會／個人Meet & Greet分開；不推定你的行程、抽選、實際入場或成員私人回應。','neutral',['AKB15-C1459–C1462 / S1453–S1456：官方預定安排、洛杉磯會前與事後媒體、單一到場者遊記；玩家個人分支屬虛構'],m.sources);return null;\\n    }\\n    if(ELECTION_APPEAL_RESPONSES.has(e.response)&&e.id===ELECTION_APPEAL_MOMENT){`,'event handler');";
+const moments = lines.findIndex((line) => line.includes("write('src/world/akb-moments-v76.ts'"));
+if (moments < 0) throw new Error('H737 moment catalog writer not found.');
+lines[moments] = lines[moments].replace("publiclyKnownFrom:'2010-07-02'", "publiclyKnownFrom:'2010-07-07'");
+fs.writeFileSync(path, lines.join('\n'), 'utf8');
+console.log('H737 generator callbacks repaired.');

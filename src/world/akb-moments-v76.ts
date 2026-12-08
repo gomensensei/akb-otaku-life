@@ -1,0 +1,10 @@
+import {AKB_MOMENTS as V75,ELECTION_APPEAL_ROSTER_2010,ELECTION_APPEAL_ROSTER_2010_MOMENT} from './akb-moments-v75';
+import type {AkbMoment} from './akb-moments-v12';
+export {ELECTION_APPEAL_ROSTER_2010,ELECTION_APPEAL_ROSTER_2010_MOMENT,KAMIKYOKUTACHI_ALBUM_NO1,KAMIKYOKUTACHI_ALBUM_NO1_MOMENT,SKE_EXCLUSIVE_ANNOUNCEMENT,SKE_EXCLUSIVE_ANNOUNCEMENT_MOMENT};
+
+export const ANIME_EXPO_2010_NOTICE='akb-2010-anime-expo-provisional-live-lineup-and-la-planning';
+export const ANIME_EXPO_2010_REPORT='akb-2010-anime-expo-local-reports-and-one-attendee-memory';
+export const ANIME_EXPO_2010_NOTICE_MOMENT:AkbMoment={id:ANIME_EXPO_2010_NOTICE,kind:'report',available:'2010-05-27',date:'2010-07-01',publiclyKnownFrom:'2010-05-27',title:'洛杉磯Anime Expo：AKB48的16人暫定演出名單',text:'AKB48官方5月27日公告稱，AKB48獲邀以「Guest of Honor-Special Dream Ambassadors」身分參與7月1日至4日的洛杉磯Anime Expo 2010，並預定7月1日在Nokia Theatre演出；公告列16名預定演出者（依頁面簡略寫法保留：倉持・小嶋・指原・高城・高橋・前田（敦）・前田（亜）・秋元・板野・大島・小野・仁籐・藤江・峯岸・宮澤・北原），並提醒成員可能臨時變更，其他典禮出席人選當時未定。LA Times的會前指南把展會單日票列為45美元、四日票85美元，並預告下午4時演出，會前預估全展會100,000人；這是預測而非結果。該票價是展會通行證，來源沒有證明它就是演唱會門票或保證入場。指南所稱「首次海外演出」與已記錄的2009年巴黎公演矛盾，不在本卡沿用。',sources:['AKB15-S1453','AKB15-S1454'],mode:'news',exposureChance:0.16,availabilityNote:'曝光權重0.16是遊戲模擬值，不是海外知名度或媒體觸及率。官方邀請頁AKB15-S1452於本輪重開回傳404；本卡核心依仍可開啟的5月27日官方名單頁及同期洛杉磯會前指南。赴場、旅行證件、機票、最終陣容與演唱會票務均未知。'};
+export const ANIME_EXPO_2010_REPORT_MOMENT:AkbMoment={id:ANIME_EXPO_2010_REPORT,kind:'report',available:'2010-07-07',date:'2010-07-01/2010-07-04',publiclyKnownFrom:'2010-07-07',title:'同一場Anime Expo，兩份不同尺度的事後記錄',text:'LAist／KPCC於7月2日報道，Anime Expo開幕日整體展會吸引近35,000人；這是該媒體對展會的估計，不是AKB48演唱會觀眾數。7月7日一篇單一到場者遊記則估計自己曾在演唱會換票隊伍等約兩小時，並描述抽選式Meet & Greet和其本人進入活動的經過。該作者所記隊伍及抽選不是官方規則、勝率或普遍體驗；文內所列八名Meet & Greet成員也不是演唱會完整名單或每人舞台出演證明。',sources:['AKB15-S1455','AKB15-S1456'],mode:'news',exposureChance:0.16,availabilityNote:'兩則報告的發表日期不同，並且統計尺度不同：一則是整個動漫展的媒體人流估計，一則是一個人的現場回憶。網誌作者表示自己當時仍在認識AKB48，並提到朋友協助其接觸團體；這只是個人入坑故事，不代表粉絲常見程度。'};
+export const AKB_MOMENTS:AkbMoment[]=[...V75,ANIME_EXPO_2010_NOTICE_MOMENT,ANIME_EXPO_2010_REPORT_MOMENT];
+export const akbMoment=(id:string)=>AKB_MOMENTS.find(moment=>moment.id===id);
